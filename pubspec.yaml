@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # CI bumps the MINOR component on every push to main (1.0.0 -> 1.1.0 -> 1.2.0).
 # The patch component stays 0; releases are tagged and titled as vX.Y.
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.13.0
