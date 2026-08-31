@@ -1,0 +1,145 @@
+name: Release
+
+# Every push to main publishes a new GitHub Release.
+#
+# The version is bumped *before* the tag is created and the job refuses to
+# reuse a tag that already exists, so a release can never overwrite an earlier
+# one — re-running this workflow produces the next version, not a clobbered one.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # The bump commit is pushed back to main; without this guard the workflow
+    # would trigger itself. GITHUB_TOKEN pushes do not re-trigger workflows
+    # either, so this is the second of two independent stops.
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Work out the next free version
+        id: version
+        run: |
+          set -euo pipefail
+          current=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//')
+          name=${current%%+*}
+          build=${current##*+}
+          major=$(echo "$name" | cut -d. -f1)
+          minor=$(echo "$name" | cut -d. -f2)
+
+          git fetch --tags --quiet
+          # Walk forward until the tag is free. A re-run therefore lands on the
+          # next version instead of colliding with a published release.
+          minor=$((minor + 1))
+          while git rev-parse -q --verify "refs/tags/v${major}.${minor}" >/dev/null; do
+            minor=$((minor + 1))
+          done
+
+          short="${major}.${minor}"
+          build=$((build + 1))
+
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "full=${short}.0" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "tag=v${short}" >> "$GITHUB_OUTPUT"
+          echo "Releasing Sudoku v${short} (build ${build})"
+
+      - name: Apply the version to pubspec
+        run: |
+          set -euo pipefail
+          sed -i "s/^version: .*/version: ${{ steps.version.outputs.full }}+${{ steps.version.outputs.build }}/" pubspec.yaml
+          grep '^version:' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64}" ]; then
+            echo "::error::KEYSTORE_BASE64 is not set. Add the four signing secrets described in the README before pushing to main; publishing an unsigned build would be worse than failing here."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > sudoku-release.jks
+          cat > android/key.properties <<PROPS
+          storePassword=${KEYSTORE_PASSWORD}
+          keyPassword=${KEY_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          storeFile=../sudoku-release.jks
+          PROPS
+
+      - name: Build signed APK
+        run: |
+          flutter build apk --release \
+            --build-name=${{ steps.version.outputs.short }} \
+            --build-number=${{ steps.version.outputs.build }}
+
+      - name: Name the artifact
+        run: |
+          mv build/app/outputs/flutter-apk/app-release.apk \
+             "Sudoku-${{ steps.version.outputs.tag }}.apk"
+          ls -la "Sudoku-${{ steps.version.outputs.tag }}.apk"
+
+      - name: Wipe the signing material
+        if: always()
+        run: rm -f sudoku-release.jks android/key.properties
+
+      - name: Commit the bump and tag it
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml
+          git commit -m "chore: release ${{ steps.version.outputs.tag }} [skip ci]"
+          git tag -a "${{ steps.version.outputs.tag }}" \
+            -m "Sudoku ${{ steps.version.outputs.tag }}"
+          git push origin HEAD:main
+          git push origin "${{ steps.version.outputs.tag }}"
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Sudoku ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: Sudoku-${{ steps.version.outputs.tag }}.apk

@@ -1,0 +1,241 @@
+{
+  "@@locale": "en",
+  "appName": "SUDOKU",
+  "tagline": "NINE BY NINE. NO MERCY.",
+  "continueGame": "CONTINUE",
+  "newGame": "NEW GAME",
+  "resumeHint": "{difficulty} · {time}",
+  "@resumeHint": {
+    "placeholders": {
+      "difficulty": {},
+      "time": {}
+    }
+  },
+  "diffCasual": "CASUAL",
+  "diffEasy": "EASY",
+  "diffMedium": "MEDIUM",
+  "diffHard": "HARD",
+  "diffBrutal": "BRUTAL",
+  "dailyChallenge": "DAILY",
+  "stats": "STATS",
+  "settings": "SETTINGS",
+  "custom": "CUSTOM",
+  "notes": "NOTES",
+  "undo": "UNDO",
+  "redo": "REDO",
+  "erase": "ERASE",
+  "hint": "HINT",
+  "pause": "PAUSED",
+  "resume": "RESUME",
+  "restart": "RESTART",
+  "quit": "QUIT",
+  "quitTitle": "LEAVE GAME?",
+  "quitBody": "Your progress is saved. You can continue later.",
+  "restartTitle": "RESTART PUZZLE?",
+  "restartBody": "All your entries will be cleared. The timer resets.",
+  "mistakes": "MISTAKES",
+  "time": "TIME",
+  "hintsLabel": "HINTS",
+  "solved": "SOLVED",
+  "gameOver": "OUT OF MOVES",
+  "gameOverBody": "You reached the mistake limit.",
+  "yourTime": "YOUR TIME",
+  "newRecord": "NEW RECORD",
+  "share": "SHARE",
+  "home": "HOME",
+  "playAgain": "PLAY AGAIN",
+  "noHintsLeft": "NO HINTS LEFT",
+  "hintTechnique": "{technique}: {explanation}",
+  "@hintTechnique": {
+    "placeholders": {
+      "technique": {},
+      "explanation": {}
+    }
+  },
+  "generating": "BUILDING GRID",
+  "played": "PLAYED",
+  "won": "WON",
+  "winRate": "WIN RATE",
+  "bestTime": "BEST",
+  "avgTime": "AVERAGE",
+  "currentStreak": "STREAK",
+  "bestStreak": "BEST STREAK",
+  "noData": "NOTHING HERE YET. GO SOLVE SOMETHING.",
+  "achievements": "ACHIEVEMENTS",
+  "locked": "LOCKED",
+  "totalTime": "TIME PLAYED",
+  "perfectGames": "FLAWLESS",
+  "dailyStreak": "DAILY STREAK",
+  "todayDone": "TODAY IS DONE",
+  "todayPending": "TODAY IS WAITING",
+  "playToday": "PLAY TODAY",
+  "daysSolved": "{count} DAYS SOLVED",
+  "@daysSolved": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "appearance": "APPEARANCE",
+  "themeMode": "THEME",
+  "themeLight": "LIGHT",
+  "themeDark": "DARK",
+  "themeSystem": "SYSTEM",
+  "palette": "PALETTE",
+  "gameplay": "GAMEPLAY",
+  "mistakeLimit": "MISTAKE LIMIT",
+  "off": "OFF",
+  "highlightPeers": "HIGHLIGHT ROW / COLUMN / BOX",
+  "highlightSameDigit": "HIGHLIGHT SAME DIGIT",
+  "showRemaining": "SHOW REMAINING DIGIT COUNT",
+  "autoNotes": "AUTO-CLEAN NOTES",
+  "showTimer": "SHOW TIMER",
+  "haptics": "HAPTICS",
+  "sound": "SOUND",
+  "language": "LANGUAGE",
+  "langSystem": "SYSTEM",
+  "about": "ABOUT",
+  "version": "VERSION",
+  "customPuzzle": "CUSTOM PUZZLE",
+  "customIntro": "Type in a grid from a newspaper. We check it has exactly one solution.",
+  "validate": "VALIDATE & PLAY",
+  "clearAll": "CLEAR",
+  "invalidPuzzle": "THAT GRID BREAKS THE RULES",
+  "notUnique": "MORE THAN ONE SOLUTION",
+  "noSolution": "NO SOLUTION EXISTS",
+  "tooFewClues": "NEED AT LEAST 17 CLUES",
+  "cancel": "CANCEL",
+  "confirm": "CONFIRM",
+  "back": "BACK",
+  "techNakedSingle": "Naked single",
+  "techHiddenSingle": "Hidden single",
+  "techLockedCandidates": "Locked candidates",
+  "techNakedPair": "Naked pair",
+  "techHiddenPair": "Hidden pair",
+  "techNakedTriple": "Naked triple",
+  "techXWing": "X-Wing",
+  "techGuess": "Last resort",
+  "hintMistakeTitle": "WRONG DIGIT",
+  "hintMistakeBody": "{cell} cannot hold that number. Clear it and carry on.",
+  "@hintMistakeBody": {
+    "placeholders": {
+      "cell": {}
+    }
+  },
+  "hintPlaceBody": "{digit} belongs in {cell}.",
+  "@hintPlaceBody": {
+    "placeholders": {
+      "digit": {},
+      "cell": {}
+    }
+  },
+  "hintPlace": "PLACE IT",
+  "hintDismiss": "I'LL DO IT",
+  "monthJan": "JANUARY",
+  "monthFeb": "FEBRUARY",
+  "monthMar": "MARCH",
+  "monthApr": "APRIL",
+  "monthMay": "MAY",
+  "monthJun": "JUNE",
+  "monthJul": "JULY",
+  "monthAug": "AUGUST",
+  "monthSep": "SEPTEMBER",
+  "monthOct": "OCTOBER",
+  "monthNov": "NOVEMBER",
+  "monthDec": "DECEMBER",
+  "weekdayInitials": "M,T,W,T,F,S,S",
+  "achFirstWin": "FIRST BLOOD",
+  "achFirstWinBody": "Finish your first puzzle.",
+  "achFlawless": "FLAWLESS",
+  "achFlawlessBody": "Win with no mistakes and no hints.",
+  "achBrutal": "BRUTALIST",
+  "achBrutalBody": "Beat a Brutal grid with no mistakes and no hints.",
+  "achWeek": "SEVEN STRAIGHT",
+  "achWeekBody": "Solve the Daily Challenge seven days in a row.",
+  "achHundred": "CENTURION",
+  "achHundredBody": "Win one hundred puzzles.",
+  "achSpeed": "FAST HANDS",
+  "achSpeedBody": "Finish an Easy grid in under three minutes.",
+  "achNight": "NIGHT SHIFT",
+  "achNightBody": "Solve a puzzle between midnight and 4 AM.",
+  "resetStats": "RESET STATISTICS",
+  "resetStatsBody": "Every record, streak and daily mark is erased. This cannot be undone.",
+  "danger": "DANGER ZONE",
+  "shareResult": "Sudoku · {difficulty} solved in {time} with {mistakes} mistakes and {hints} hints.",
+  "@shareResult": {
+    "placeholders": {
+      "difficulty": {},
+      "time": {},
+      "mistakes": {},
+      "hints": {}
+    }
+  },
+  "flawlessTag": "FLAWLESS",
+  "dailyTag": "DAILY",
+  "progressLabel": "FILLED",
+  "emptyCell": "EMPTY",
+  "tapToStart": "PICK A DIFFICULTY",
+  "history": "HISTORY",
+  "lost": "LOST",
+  "customPlay": "PLAY THIS GRID",
+  "customCells": "{count}/81 FILLED",
+  "@customCells": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "difficultyRated": "RATED {difficulty}",
+  "@difficultyRated": {
+    "placeholders": {
+      "difficulty": {}
+    }
+  },
+  "historyEmpty": "NO GAMES RECORDED YET. THE HEATMAP FILLS IN AS YOU PLAY.",
+  "onThisDay": "ON THIS DAY",
+  "onThisDayEmpty": "NOTHING FROM EARLIER YEARS — CHECK BACK NEXT YEAR.",
+  "activeDays": "ACTIVE DAYS",
+  "gamesPlayed": "GAMES",
+  "less": "LESS",
+  "more": "MORE",
+  "today": "TODAY",
+  "nothingPlayed": "NOTHING PLAYED THIS DAY.",
+  "dailyDoneTag": "DAILY DONE",
+  "yearsTracked": "{count} YEARS TRACKED",
+  "@yearsTracked": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "data": "DATA",
+  "exportData": "EXPORT DATA",
+  "exportDataBody": "Save every setting, record, streak and saved game to a file you pick.",
+  "importData": "IMPORT DATA",
+  "importDataBody": "Replace everything on this device with a backup file.",
+  "exportDone": "SAVED AS {name}",
+  "@exportDone": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "exportCancelled": "EXPORT CANCELLED",
+  "exportFailed": "COULD NOT SAVE THAT FILE",
+  "importTitle": "REPLACE EVERYTHING?",
+  "importBody": "{days} days of history and {games} games from the backup will replace what is on this device. This cannot be undone.",
+  "@importBody": {
+    "placeholders": {
+      "days": {},
+      "games": {}
+    }
+  },
+  "importDone": "BACKUP RESTORED",
+  "importWrongApp": "THAT FILE IS NOT A SUDOKU BACKUP",
+  "importTooNew": "THAT BACKUP CAME FROM A NEWER VERSION OF THE APP",
+  "importUnreadable": "COULD NOT READ THAT FILE",
+  "animationsLabel": "ANIMATIONS",
+  "completionFlashLabel": "FLASH COMPLETED ROWS AND BOXES",
+  "autoNotesButtonLabel": "SHOW FILL-NOTES BUTTON",
+  "confirmOnQuitLabel": "CONFIRM BEFORE LEAVING A GAME",
+  "fillNotes": "FILL",
+  "board": "BOARD",
+  "feedback": "FEEDBACK",
+  "assist": "ASSISTANCE"
+}

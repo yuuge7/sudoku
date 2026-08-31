@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink, the one colour that never bends. Used behind the launcher mark
+         and as the splash background in both light and dark. -->
+    <color name="ink">#0A0A0A</color>
+    <color name="paper">#F4F1EA</color>
+    <color name="accent">#C6F432</color>
+</resources>

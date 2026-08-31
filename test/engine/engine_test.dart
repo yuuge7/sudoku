@@ -1,0 +1,187 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sudoku/engine/difficulty.dart';
+import 'package:sudoku/engine/generator.dart';
+import 'package:sudoku/engine/hint_engine.dart';
+import 'package:sudoku/engine/logic_solver.dart';
+import 'package:sudoku/engine/solver.dart';
+import 'package:sudoku/engine/units.dart';
+
+List<int> parse(String s) =>
+    s.split('').map((c) => c == '.' ? 0 : int.parse(c)).toList();
+
+/// A classic newspaper-grade puzzle with one solution.
+const _easy =
+    '530070000600195000098000060800060003400803001700020006060000280000419005000080079';
+
+/// "Platinum Blonde" — famously hard for naive solvers, still unique.
+const _hard =
+    '000000012000000003002300400001800005060070800000009000008500000900040500470006000';
+
+void main() {
+  group('units', () {
+    test('every cell has 20 peers', () {
+      for (var i = 0; i < Units.cells; i++) {
+        expect(Units.peers[i].length, 20, reason: 'cell $i');
+      }
+    });
+
+    test('bit helpers round-trip', () {
+      expect(Units.countBits(Units.allDigits), 9);
+      expect(Units.firstDigit(Units.maskOf(7)), 7);
+      expect(Units.digitsOf(Units.maskOf(2) | Units.maskOf(5)), [2, 5]);
+    });
+  });
+
+  group('solver', () {
+    test('solves an easy grid', () {
+      final solution = Solver.solve(parse(_easy));
+      expect(solution, isNotNull);
+      expect(solution!.contains(0), isFalse);
+      for (final unit in Units.all) {
+        expect(unit.map((i) => solution[i]).toSet().length, 9);
+      }
+    });
+
+    test('solves a hard grid', () {
+      expect(Solver.solve(parse(_hard)), isNotNull);
+    });
+
+    test('uniqueness gate', () {
+      expect(Solver.hasUniqueSolution(parse(_easy)), isTrue);
+      // Empty grid has billions of answers; the counter stops at the limit.
+      expect(Solver.countSolutions(List.filled(81, 0), limit: 2), 2);
+    });
+
+    test('rejects an inconsistent grid', () {
+      final broken = parse(_easy)..[1] = 5; // duplicate 5 in row 1
+      expect(Solver.isConsistent(broken), isFalse);
+      expect(Solver.countSolutions(broken), 0);
+    });
+  });
+
+  group('logic solver', () {
+    test('finishes an easy grid with singles only', () {
+      final report = LogicSolver(parse(_easy)).run();
+      expect(report.solved, isTrue);
+      expect(report.hardest.rank, lessThanOrEqualTo(1));
+    });
+
+    test('never places a digit that breaks the solution', () {
+      final solution = Solver.solve(parse(_hard))!;
+      final solver = LogicSolver(parse(_hard));
+      for (var i = 0; i < 60; i++) {
+        final step = solver.nextStep();
+        if (step == null) break;
+        if (step.isPlacement) {
+          expect(
+            solution[step.index!],
+            step.digit,
+            reason: 'bad ${step.technique.label} at ${step.index}',
+          );
+        }
+        solver.apply(step);
+      }
+    });
+  });
+
+  group('generator', () {
+    for (final difficulty in Difficulty.values) {
+      test('${difficulty.name}: unique, logical, on-target', () {
+        for (final seed in [1, 2, 3]) {
+          final puzzle = Generator.generate(difficulty, seed: seed);
+
+          expect(
+            Solver.hasUniqueSolution(puzzle.givens),
+            isTrue,
+            reason: '${difficulty.name} seed $seed is not unique',
+          );
+          expect(puzzle.clueCount, greaterThanOrEqualTo(difficulty.minClues));
+          expect(
+            puzzle.hardest.rank,
+            lessThanOrEqualTo(difficulty.maxRank),
+            reason: '${difficulty.name} seed $seed is too hard',
+          );
+
+          // Every shipped puzzle must be finishable without guessing.
+          final report = LogicSolver(puzzle.givens).run();
+          expect(
+            report.solved,
+            isTrue,
+            reason: '${difficulty.name} seed $seed needs guessing',
+          );
+
+          // Givens must agree with the stated solution.
+          for (var i = 0; i < Units.cells; i++) {
+            if (puzzle.givens[i] != 0) {
+              expect(puzzle.givens[i], puzzle.solution[i]);
+            }
+          }
+        }
+      });
+    }
+
+    test('same seed gives the same puzzle', () {
+      final a = Generator.generate(Difficulty.medium, seed: 42);
+      final b = Generator.generate(Difficulty.medium, seed: 42);
+      expect(a.givens, b.givens);
+    });
+
+    test('daily is stable per date', () {
+      final date = DateTime.utc(2026, 8, 30);
+      expect(Generator.daily(date).givens, Generator.daily(date).givens);
+    });
+
+    test('daily never exceeds medium, and weekends stay easy', () {
+      // A streak has to be reachable: no daily may outrank Medium, and the two
+      // days people are most likely to play casually are the gentlest.
+      final monday = DateTime.utc(2026, 8, 31);
+      for (var i = 0; i < 7; i++) {
+        final day = monday.add(Duration(days: i));
+        expect(
+          Generator.dailyDifficulty(day).maxRank,
+          lessThanOrEqualTo(Difficulty.medium.maxRank),
+          reason: 'weekday ${day.weekday} is too hard for a daily',
+        );
+      }
+      expect(Generator.dailyDifficulty(monday), Difficulty.easy);
+      expect(
+        Generator.dailyDifficulty(monday.add(const Duration(days: 5))),
+        Difficulty.easy,
+      ); // Saturday
+      expect(
+        Generator.dailyDifficulty(monday.add(const Duration(days: 6))),
+        Difficulty.easy,
+      ); // Sunday
+    });
+
+    test('custom grids are validated', () {
+      expect(Generator.fromGivens(parse(_easy)), isNotNull);
+      expect(Generator.fromGivens(List.filled(81, 0)), isNull);
+      expect(Generator.fromGivens(parse(_easy)..[1] = 5), isNull);
+    });
+  });
+
+  group('hints', () {
+    test('points at a wrong digit before anything else', () {
+      final board = parse(_easy);
+      final solution = Solver.solve(board)!;
+      final empty = board.indexOf(0);
+      board[empty] = solution[empty] == 9 ? 1 : 9;
+
+      final hint = HintEngine.next(board, solution);
+      expect(hint, isNotNull);
+      expect(hint!.kind, HintKind.mistake);
+      expect(hint.index, empty);
+    });
+
+    test('suggests a correct placement with a reason', () {
+      final board = parse(_easy);
+      final solution = Solver.solve(board)!;
+      final hint = HintEngine.next(board, solution);
+      expect(hint, isNotNull);
+      expect(hint!.kind, HintKind.placement);
+      expect(hint.digit, solution[hint.index]);
+      expect(hint.explanation, isNotEmpty);
+    });
+  });
+}

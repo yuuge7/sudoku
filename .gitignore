@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# Release signing — NEVER commit any of this.
+# Losing the keystore means no future build can update an installed app.
+# Leaking it means someone else can sign an "update" to your app.
+# ---------------------------------------------------------------------------
+*.jks
+*.keystore
+*.p12
+android/key.properties
+keystore.b64
+*.md
+!README.md
+
+# ---------------------------------------------------------------------------
+# Dart / Flutter
+# ---------------------------------------------------------------------------
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.flutter-versions
+coverage/
+doc/api/
+*.dill
+*.lock.bak
+
+# Generated localizations — rebuilt by `flutter gen-l10n` and by every build.
+lib/l10n/app_localizations*.dart
+
+# ---------------------------------------------------------------------------
+# Android
+# ---------------------------------------------------------------------------
+android/.gradle/
+android/captures/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# ---------------------------------------------------------------------------
+# IDE / editor
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+*.swp
+*~
+
+# ---------------------------------------------------------------------------
+# OS noise
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
