@@ -4,6 +4,7 @@ import 'package:sudoku/engine/generator.dart';
 import 'package:sudoku/engine/hint_engine.dart';
 import 'package:sudoku/engine/logic_solver.dart';
 import 'package:sudoku/engine/solver.dart';
+import 'package:sudoku/engine/technique.dart';
 import 'package:sudoku/engine/units.dart';
 
 List<int> parse(String s) =>
@@ -152,6 +153,54 @@ void main() {
         Generator.dailyDifficulty(monday.add(const Duration(days: 6))),
         Difficulty.easy,
       ); // Sunday
+    });
+
+    test('the ladder stays gentle and monotone', () {
+      // The tiers were eased deliberately: a half-hour Medium is a game people
+      // abandon halfway. Each step up may add at most one technique and must
+      // hand out fewer clues, and the two entry tiers must never need anything
+      // cleverer than a hidden single.
+      final ladder = Difficulty.values;
+      for (var i = 1; i < ladder.length; i++) {
+        final lower = ladder[i - 1];
+        final upper = ladder[i];
+        expect(
+          upper.maxRank,
+          greaterThan(lower.maxRank),
+          reason: '\${upper.name} must be harder than \${lower.name}',
+        );
+        expect(
+          upper.minClues,
+          lessThan(lower.minClues),
+          reason: '\${upper.name} must be sparser than \${lower.name}',
+        );
+      }
+      expect(Difficulty.casual.maxRank, Technique.nakedSingle.rank);
+      expect(Difficulty.easy.maxRank, Technique.hiddenSingle.rank);
+      expect(Difficulty.medium.maxRank, Technique.lockedCandidates.rank);
+      expect(Difficulty.easy.minClues, greaterThanOrEqualTo(38));
+      expect(Difficulty.medium.minClues, greaterThanOrEqualTo(32));
+    });
+
+    test('rate agrees with the tier ceilings', () {
+      // A custom grid must land in the same tier the generator would have used
+      // for it, so the two mappings have to move together.
+      for (final technique in Technique.values) {
+        if (technique == Technique.guess) continue;
+        final tier = Difficulty.rate(
+          SolveReport(
+            solved: true,
+            hardest: technique,
+            counts: {technique: 1},
+            steps: 1,
+          ),
+        );
+        expect(
+          technique.rank,
+          lessThanOrEqualTo(tier.maxRank),
+          reason: '\${technique.label} rated \${tier.name}, which caps lower',
+        );
+      }
     });
 
     test('custom grids are validated', () {

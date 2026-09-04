@@ -8,52 +8,59 @@ import 'technique.dart';
 /// to keep the easy tiers looking like a newspaper grid rather than a sparse
 /// expert one.
 ///
+/// The ladder is deliberately gentle. A tier that takes half an hour is a tier
+/// most people close the app in the middle of, so each step up adds exactly one
+/// new technique and roughly six fewer clues: Casual is naked singles only,
+/// Easy adds hidden singles, Medium adds locked candidates, Hard adds pairs,
+/// and only Brutal reaches triples and X-Wings. [rate] must stay in step with
+/// the [maxRank] of each tier.
+///
 /// [maxRank] never reaches [Technique.guess], so every puzzle the app ships is
 /// solvable by pure logic. That is what lets the hint engine always have an
 /// answer, and it is why a player is never asked to guess.
 enum Difficulty {
   casual(
     minRank: 0,
-    maxRank: 1,
-    minClues: 40,
-    minScore: 0,
-    hints: 5,
-    attempts: 8,
-    symmetric: true,
-  ),
-  easy(
-    minRank: 1,
-    maxRank: 1,
-    minClues: 34,
+    maxRank: 0,
+    minClues: 46,
     minScore: 0,
     hints: 5,
     attempts: 12,
     symmetric: true,
   ),
+  easy(
+    minRank: 0,
+    maxRank: 1,
+    minClues: 38,
+    minScore: 0,
+    hints: 5,
+    attempts: 16,
+    symmetric: true,
+  ),
   medium(
+    minRank: 1,
+    maxRank: 2,
+    minClues: 32,
+    minScore: 50,
+    hints: 5,
+    attempts: 40,
+    symmetric: true,
+  ),
+  hard(
     minRank: 2,
-    maxRank: 3,
+    maxRank: 4,
     minClues: 28,
-    minScore: 60,
+    minScore: 100,
     hints: 4,
     attempts: 60,
     symmetric: true,
   ),
-  hard(
-    minRank: 3,
-    maxRank: 5,
-    minClues: 25,
-    minScore: 120,
-    hints: 3,
-    attempts: 60,
-    symmetric: false,
-  ),
   brutal(
-    minRank: 4,
+    minRank: 3,
     maxRank: 6,
-    minClues: 17,
-    minScore: 150,
-    hints: 2,
+    minClues: 24,
+    minScore: 140,
+    hints: 3,
     attempts: 120,
     symmetric: false,
   );
@@ -108,8 +115,8 @@ enum Difficulty {
     return switch (report.hardest.rank) {
       0 => Difficulty.casual,
       1 => Difficulty.easy,
-      2 || 3 => Difficulty.medium,
-      4 || 5 => Difficulty.hard,
+      2 => Difficulty.medium,
+      3 || 4 => Difficulty.hard,
       _ => Difficulty.brutal,
     };
   }
