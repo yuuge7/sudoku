@@ -8,6 +8,7 @@ import 'package:sudoku/data/models/game_snapshot.dart';
 import 'package:sudoku/data/models/stats.dart';
 import 'package:sudoku/engine/difficulty.dart';
 import 'package:sudoku/engine/generator.dart';
+import 'package:sudoku/engine/hint_engine.dart';
 import 'package:sudoku/engine/solver.dart';
 import 'package:sudoku/engine/units.dart';
 import 'package:sudoku/state/game_controller.dart';
@@ -134,6 +135,88 @@ void main() {
     game.requestHint();
 
     expect(state().snapshot!.toJson(), before);
+  });
+
+  test('a long hint is walked through one step at a time, for one hint', () {
+    // Needs locked candidates or harder somewhere, so some hint has steps.
+    final puzzle = Generator.generate(Difficulty.hard, seed: 1);
+    final game = controller()..startCustom(puzzle);
+    while (true) {
+      final snapshot = state().snapshot!;
+      final hint = HintEngine.next(snapshot.values, snapshot.solution)!;
+      if (hint.steps.length > 1) break;
+      game
+        ..select(hint.index)
+        ..placeDigit(hint.digit!);
+    }
+
+    game.requestHint();
+    final hint = state().hint!;
+    expect(state().hintStep, 0);
+    expect(state().snapshot!.selected, isNull);
+
+    for (var i = 1; i < hint.steps.length; i++) {
+      game.nextHintStep();
+      expect(state().hintStep, i);
+    }
+    expect(state().snapshot!.selected, hint.index);
+    game.nextHintStep();
+    expect(state().hintStep, hint.steps.length - 1);
+    expect(state().snapshot!.hintsUsed, 1);
+
+    game.applyHint();
+    expect(state().snapshot!.values[hint.index], hint.digit);
+    expect(state().hint, isNull);
+
+    // The board moved on, so the next one is a new hint.
+    game.requestHint();
+    expect(state().snapshot!.hintsUsed, 2);
+    expect(state().hintStep, 0);
+  });
+
+  test('a hint that was closed reopens for free until a digit changes', () {
+    // The first step out of five.
+    final board =
+        '632005970700390000100672534900003000803706109007809040070004080000007002000530090';
+    final game = controller()
+      ..startCustom(Generator.fromGivens(_parse(board))!);
+    final allowance = state().hintsLeft;
+    game
+      ..requestHint()
+      ..nextHintStep();
+    final hint = state().hint!;
+    expect(hint.steps, hasLength(5));
+
+    // Looking at a cell and writing a note both close the banner.
+    game
+      ..select(hint.steps.first.focus.first)
+      ..toggleNote(2);
+    expect(state().hint, isNull);
+    game.requestHint();
+    expect(state().hint, same(hint));
+    expect(state().hintStep, 1);
+    expect(state().snapshot!.hintsUsed, 1);
+
+    // Declining leaves the cursor on the cell, ready for a digit.
+    game.dismissHint();
+    expect(state().hint, isNull);
+    expect(state().snapshot!.selected, hint.index);
+
+    // Even the very last hint can be read again.
+    for (var i = 1; i < allowance; i++) {
+      game
+        ..requestHint()
+        ..applyHint()
+        ..requestHint();
+    }
+    expect(state().hintsLeft, 0);
+    expect(state().hint, isNotNull);
+    game.dismissHint();
+    expect(state().canHint, isTrue);
+    game.requestHint();
+    expect(state().hint, isNotNull);
+    game.applyHint();
+    expect(state().canHint, isFalse);
   });
 
   test('asking again while a hint is showing costs nothing', () {

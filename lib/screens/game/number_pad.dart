@@ -123,6 +123,7 @@ class GameToolbar extends StatelessWidget {
     required this.canRedo,
     required this.notesMode,
     required this.hintsLeft,
+    required this.canHint,
     required this.showFill,
     required this.onUndo,
     required this.onRedo,
@@ -136,6 +137,9 @@ class GameToolbar extends StatelessWidget {
   final bool canRedo;
   final bool notesMode;
   final int hintsLeft;
+
+  /// Also true with none left, while the last one can still be reopened.
+  final bool canHint;
 
   /// Whether to show the one-tap "fill every candidate" key.
   final bool showFill;
@@ -194,7 +198,7 @@ class GameToolbar extends StatelessWidget {
         child: BrutalIconButton(
           icon: Icons.lightbulb_outline,
           label: l10n.hint,
-          enabled: hintsLeft > 0,
+          enabled: canHint,
           badge: '$hintsLeft',
           onTap: onHint,
         ),

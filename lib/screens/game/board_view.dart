@@ -32,7 +32,17 @@ class BoardView extends StatelessWidget {
     final t = context.brutal;
     final selected = snapshot.selected;
     final selectedDigit = selected == null ? 0 : snapshot.values[selected];
-    final hintFocus = state.hint?.focus.toSet() ?? const <int>{};
+    final hint = state.hint;
+    final hintStep = hint == null || hint.steps.isEmpty
+        ? null
+        : hint.steps[state.hintStep];
+    final hintFocus = <int>{
+      if (hint != null) ...hintStep?.focus ?? [hint.index],
+    };
+    final hintUnits = <int>{
+      for (final unitId in hintStep?.units ?? const <int>[])
+        ...Units.all[unitId],
+    };
 
     // Digits are sized from the cell. Scaling them again with the system font
     // size would push them out of it.
@@ -66,6 +76,7 @@ class BoardView extends StatelessWidget {
                                 selected: selected,
                                 selectedDigit: selectedDigit,
                                 hinted: hintFocus,
+                                hintUnits: hintUnits,
                                 onTap: onTapCell,
                               ),
                           ],
@@ -99,6 +110,7 @@ class _Cell extends StatelessWidget {
     required this.selected,
     required this.selectedDigit,
     required this.hinted,
+    required this.hintUnits,
     required this.onTap,
   });
 
@@ -110,6 +122,10 @@ class _Cell extends StatelessWidget {
   final int? selected;
   final int selectedDigit;
   final Set<int> hinted;
+
+  /// The rows, columns and boxes a hint is talking about. They take the place
+  /// of the usual peer shading while it is on screen.
+  final Set<int> hintUnits;
   final ValueChanged<int> onTap;
 
   @override
@@ -120,11 +136,12 @@ class _Cell extends StatelessWidget {
     final isSelected = selected == index;
     final isWrong = state.wrong.contains(index);
     final isConflict = state.conflicts.contains(index);
-    final isPeer =
-        settings.highlightPeers &&
-        selected != null &&
-        !isSelected &&
-        Units.peers[selected!].contains(index);
+    final isPeer = hintUnits.isNotEmpty
+        ? hintUnits.contains(index)
+        : settings.highlightPeers &&
+              selected != null &&
+              !isSelected &&
+              Units.peers[selected!].contains(index);
     final isSameDigit =
         settings.highlightSameDigit &&
         value != 0 &&

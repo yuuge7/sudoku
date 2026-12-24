@@ -86,6 +86,36 @@ class LogicSolver {
     }
   }
 
+  /// Whether the reasoning behind [step] is sound on the grid as it stands.
+  ///
+  /// A step found later in a solve leans on the eliminations made before it;
+  /// this is what tells which of those it really needed.
+  bool holds(LogicalStep step) {
+    bool confined(int digit, int unitId) => Units.all[unitId].every(
+      (i) =>
+          grid[i] != digit &&
+          (candidates[i] & Units.maskOf(digit) == 0 || step.focus.contains(i)),
+    );
+    switch (step.technique) {
+      case Technique.nakedSingle:
+        return candidates[step.index!] == Units.maskOf(step.digit!);
+      case Technique.hiddenSingle:
+      case Technique.lockedCandidates:
+        return confined(step.digit!, step.units.first);
+      case Technique.nakedPair:
+      case Technique.nakedTriple:
+        final allowed = step.digits.fold(0, (m, d) => m | Units.maskOf(d));
+        return step.focus.every((i) => candidates[i] & ~allowed == 0);
+      case Technique.hiddenPair:
+        return step.digits.every((d) => confined(d, step.units.first));
+      case Technique.xWing:
+        return confined(step.digit!, step.units[0]) &&
+            confined(step.digit!, step.units[1]);
+      case Technique.guess:
+        return false;
+    }
+  }
+
   /// The easiest move available, or `null` when nothing logical is left.
   LogicalStep? nextStep() {
     for (final finder in _finders) {
@@ -172,7 +202,7 @@ class LogicSolver {
           index: spot,
           digit: digit,
           focus: [spot],
-          unitId: unitId,
+          units: [unitId],
           explanation:
               '$digit fits nowhere else in ${Units.unitName(unitId)}, '
               'so it goes in ${cellName(spot)}.',
@@ -210,7 +240,7 @@ class LogicSolver {
               digit: digit,
               eliminations: removals,
               focus: spots,
-              unitId: rows.first,
+              units: [Units.side * 2 + b, rows.first],
               explanation:
                   'In box ${b + 1}, $digit only fits in row '
                   '${rows.first + 1}, so it is gone from the rest of that row.',
@@ -229,7 +259,7 @@ class LogicSolver {
               digit: digit,
               eliminations: removals,
               focus: spots,
-              unitId: Units.side + cols.first,
+              units: [Units.side * 2 + b, Units.side + cols.first],
               explanation:
                   'In box ${b + 1}, $digit only fits in column '
                   '${cols.first + 1}, so it is gone from the rest of that column.',
@@ -262,7 +292,7 @@ class LogicSolver {
           digit: digit,
           eliminations: removals,
           focus: spots,
-          unitId: unitId,
+          units: [unitId, Units.side * 2 + boxes.first],
           explanation:
               'In ${Units.unitName(unitId)}, $digit only fits inside '
               'box ${boxes.first + 1}, so it is gone from the rest of that box.',
@@ -308,7 +338,8 @@ class LogicSolver {
             technique: Technique.nakedPair,
             eliminations: removals,
             focus: pair,
-            unitId: unitId,
+            units: [unitId],
+            digits: digits,
             explanation:
                 '${cellName(pair[0])} and ${cellName(pair[1])} hold only '
                 '${digits.join(' and ')}, so no other cell in '
@@ -349,7 +380,8 @@ class LogicSolver {
             technique: Technique.hiddenPair,
             eliminations: removals,
             focus: first,
-            unitId: unitId,
+            units: [unitId],
+            digits: [digits[a], digits[b]],
             explanation:
                 '${digits[a]} and ${digits[b]} fit only in '
                 '${cellName(first[0])} and ${cellName(first[1])} within '
@@ -392,7 +424,8 @@ class LogicSolver {
               technique: Technique.nakedTriple,
               eliminations: removals,
               focus: trio,
-              unitId: unitId,
+              units: [unitId],
+              digits: digits,
               explanation:
                   '${digits.join(', ')} are locked into three cells of '
                   '${Units.unitName(unitId)}, so no other cell there can use them.',
@@ -439,6 +472,12 @@ class LogicSolver {
             digit: digit,
             eliminations: removals,
             focus: corners,
+            units: [
+              rows[a],
+              rows[b],
+              Units.side + Units.colOf(first[0]),
+              Units.side + Units.colOf(first[1]),
+            ],
             explanation:
                 '$digit forms an X-Wing on rows ${rows[a] + 1} and '
                 '${rows[b] + 1}, clearing it from those two columns elsewhere.',
@@ -477,6 +516,12 @@ class LogicSolver {
             digit: digit,
             eliminations: removals,
             focus: corners,
+            units: [
+              Units.side + cols[a],
+              Units.side + cols[b],
+              Units.rowOf(first[0]),
+              Units.rowOf(first[1]),
+            ],
             explanation:
                 '$digit forms an X-Wing on columns ${cols[a] + 1} and '
                 '${cols[b] + 1}, clearing it from those two rows elsewhere.',

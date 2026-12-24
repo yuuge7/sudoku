@@ -85,6 +85,13 @@ class GameSnapshot {
 
   bool get isDaily => dailyKey != null;
 
+  /// Whether throwing this game away would lose anything the player did.
+  bool get isStarted =>
+      totalMistakes > 0 ||
+      hintsUsed > 0 ||
+      notes.any((mask) => mask != 0) ||
+      progress > 0;
+
   bool isGiven(int index) => givens[index] != 0;
 
   bool get isSolved {

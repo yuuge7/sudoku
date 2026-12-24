@@ -122,13 +122,102 @@
       "cell": {}
     }
   },
-  "hintPlaceBody": "{digit} belongs in {cell}.",
-  "@hintPlaceBody": {
+  "unitRow": "row {number}",
+  "@unitRow": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "unitColumn": "column {number}",
+  "@unitColumn": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "unitBox": "box {number}",
+  "@unitBox": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "listAnd": "{items} and {last}",
+  "@listAnd": {
+    "placeholders": {
+      "items": {},
+      "last": {}
+    }
+  },
+  "whyNakedSingle": "The row, column and box of {cell} already hold every digit except {digit}.",
+  "@whyNakedSingle": {
+    "placeholders": {
+      "cell": {},
+      "digit": {}
+    }
+  },
+  "whyNakedSingleAfter": "That leaves {digit} as the only digit for {cell}.",
+  "@whyNakedSingleAfter": {
+    "placeholders": {
+      "cell": {},
+      "digit": {}
+    }
+  },
+  "whyHiddenSingle": "The only place for {digit} in {unit} is {cell}.",
+  "@whyHiddenSingle": {
+    "placeholders": {
+      "unit": {},
+      "digit": {},
+      "cell": {}
+    }
+  },
+  "whyLocked": "Every place for {digit} in {source} is also in {target}. So no other cell in {target} can be {digit}.",
+  "@whyLocked": {
+    "placeholders": {
+      "source": {},
+      "target": {},
+      "digit": {}
+    }
+  },
+  "whyNaked": "{cells} can only hold {digits}. So no other cell in {unit} can use those digits.",
+  "@whyNaked": {
+    "placeholders": {
+      "cells": {},
+      "digits": {},
+      "unit": {}
+    }
+  },
+  "whyHiddenPair": "{digits} have only two places in {unit}: {cells}. So those two cells cannot hold anything else.",
+  "@whyHiddenPair": {
+    "placeholders": {
+      "unit": {},
+      "digits": {},
+      "cells": {}
+    }
+  },
+  "whyXWing": "{digit} has only two places in each of {bases}, and they line up. So {digit} can go nowhere else in {crossings}.",
+  "@whyXWing": {
+    "placeholders": {
+      "bases": {},
+      "digit": {},
+      "crossings": {}
+    }
+  },
+  "whyGuess": "No technique the app knows helps here. {digit} belongs in {cell}.",
+  "@whyGuess": {
     "placeholders": {
       "digit": {},
       "cell": {}
     }
   },
+  "hintNext": "NEXT",
+  "replaceTitle": "REPLACE SAVED GAME?",
+  "replaceBody": "You have a saved game: {difficulty}, {time} played. Starting this one erases it.",
+  "@replaceBody": {
+    "placeholders": {
+      "difficulty": {},
+      "time": {}
+    }
+  },
+  "replaceConfirm": "START NEW",
   "hintPlace": "PLACE IT",
   "hintDismiss": "I'LL DO IT",
   "monthJan": "JANUARY",

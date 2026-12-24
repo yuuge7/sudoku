@@ -10,6 +10,7 @@ import '../../theme/tokens.dart';
 import '../../theme/widgets/brutal_widgets.dart';
 import '../../utils/format.dart';
 import '../game/game_screen.dart';
+import '../game/replace_saved.dart';
 
 /// Calendar of daily puzzles. Past days stay playable — a missed day is a gap
 /// in the grid you can go back and fill, which is far better than a dead link.
@@ -37,7 +38,8 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
     setState(() => _month = next);
   }
 
-  void _play(DateTime date) {
+  Future<void> _play(DateTime date) async {
+    if (!await confirmReplaceSaved(context, ref) || !mounted) return;
     ref.read(gameProvider.notifier).startDaily(date);
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const GameScreen()));

@@ -10,6 +10,7 @@ import '../../theme/tokens.dart';
 import '../../theme/widgets/brutal_widgets.dart';
 import '../../utils/format.dart';
 import '../game/game_screen.dart';
+import '../game/replace_saved.dart';
 
 /// Type in a grid from a newspaper.
 ///
@@ -80,6 +81,7 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
       return;
     }
 
+    if (!await confirmReplaceSaved(context, ref) || !mounted) return;
     ref.read(gameProvider.notifier).startCustom(puzzle);
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const GameScreen()),

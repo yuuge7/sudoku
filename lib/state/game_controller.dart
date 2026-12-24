@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models/daily_entry.dart';
@@ -22,6 +23,8 @@ class GameUiState {
     this.notesMode = false,
     this.paused = false,
     this.hint,
+    this.hintStep = 0,
+    this.paidHint,
     this.conflicts = const {},
     this.wrong = const {},
     this.lastPlaced,
@@ -41,6 +44,14 @@ class GameUiState {
 
   /// Current advice, shown as a banner until dismissed.
   final Hint? hint;
+
+  /// Which of the hint's steps is being explained. Kept when the banner closes,
+  /// so that reopening it carries on from the same sentence.
+  final int hintStep;
+
+  /// The last hint paid for, until a digit changes. Looking closer at a cell or
+  /// writing a note closes the banner, and that must not cost another hint.
+  final Hint? paidHint;
 
   /// Cells that duplicate a digit inside a row, column or box.
   final Set<int> conflicts;
@@ -70,6 +81,8 @@ class GameUiState {
       ? 0
       : max(0, snapshot!.difficulty.hints - snapshot!.hintsUsed);
 
+  bool get canHint => paidHint != null || hintsLeft > 0;
+
   GameUiState copyWith({
     GameStatus? status,
     GameSnapshot? snapshot,
@@ -77,6 +90,9 @@ class GameUiState {
     bool? paused,
     Hint? hint,
     bool clearHint = false,
+    int? hintStep,
+    Hint? paidHint,
+    bool clearPaidHint = false,
     Set<int>? conflicts,
     Set<int>? wrong,
     int? lastPlaced,
@@ -92,6 +108,8 @@ class GameUiState {
       notesMode: notesMode ?? this.notesMode,
       paused: paused ?? this.paused,
       hint: clearHint ? null : (hint ?? this.hint),
+      hintStep: hintStep ?? this.hintStep,
+      paidHint: clearPaidHint ? null : (paidHint ?? this.paidHint),
       conflicts: conflicts ?? this.conflicts,
       wrong: wrong ?? this.wrong,
       lastPlaced: clearLastPlaced ? null : (lastPlaced ?? this.lastPlaced),
@@ -446,22 +464,51 @@ class GameController extends Notifier<GameUiState> {
   /// to skip.
   void requestHint() {
     final snapshot = state.snapshot;
-    if (snapshot == null || !state.isActive || state.hintsLeft <= 0) return;
+    if (snapshot == null || !state.isActive || !state.canHint) return;
     // The advice on screen is still the next step; asking again would only
     // spend a second hint on the same sentence.
     if (state.paused || state.hint != null) return;
+
+    final paid = state.paidHint;
+    if (paid != null) {
+      state = state.copyWith(hint: paid);
+      _showHintStep(state.hintStep);
+      return;
+    }
 
     final hint = HintEngine.next(snapshot.values, snapshot.solution);
     if (hint == null) return;
 
     state = state.copyWith(
-      snapshot: snapshot.copyWith(
-        hintsUsed: snapshot.hintsUsed + 1,
-        selected: hint.index,
-      ),
+      snapshot: snapshot.copyWith(hintsUsed: snapshot.hintsUsed + 1),
       hint: hint,
+      paidHint: hint,
     );
+    _showHintStep(0);
     _persist();
+  }
+
+  /// Moves on to the next sentence of the hint. Part of the same hint, so free.
+  void nextHintStep() {
+    final hint = state.hint;
+    if (state.paused || hint == null) return;
+    if (state.hintStep < hint.steps.length - 1) {
+      _showHintStep(state.hintStep + 1);
+    }
+  }
+
+  /// The answer's cell is only selected once the reasoning gets there. Until
+  /// then nothing is, so the cells being talked about stand out alone.
+  void _showHintStep(int step) {
+    final hint = state.hint!;
+    final isLast = step >= hint.steps.length - 1;
+    state = state.copyWith(
+      hintStep: step,
+      snapshot: state.snapshot!.copyWith(
+        selected: hint.index,
+        clearSelection: !isLast,
+      ),
+    );
   }
 
   void applyHint() {
@@ -475,7 +522,12 @@ class GameController extends Notifier<GameUiState> {
     placeDigit(hint.digit!);
   }
 
-  void dismissHint() => state = state.copyWith(clearHint: true);
+  /// Closes the hint with the cursor on the cell it is about, so the player can
+  /// fill it in without hunting for it.
+  void dismissHint() {
+    final hint = state.hint;
+    if (hint != null) select(hint.index);
+  }
 
   // ------------------------------------------------------------------ endgame
 
@@ -570,6 +622,7 @@ class GameController extends Notifier<GameUiState> {
 
     state = state.copyWith(
       snapshot: snapshot,
+      clearPaidHint: !listEquals(state.snapshot?.values, snapshot.values),
       conflicts: _conflictsOf(snapshot.values),
       wrong: _wrongOf(snapshot),
       lastPlaced: lastPlaced,

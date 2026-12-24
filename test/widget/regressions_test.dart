@@ -10,6 +10,7 @@ import 'package:sudoku/data/models/app_settings.dart';
 import 'package:sudoku/engine/generator.dart';
 import 'package:sudoku/engine/solver.dart';
 import 'package:sudoku/screens/custom/custom_screen.dart';
+import 'package:sudoku/screens/daily/daily_screen.dart';
 import 'package:sudoku/screens/game/board_view.dart';
 import 'package:sudoku/screens/game/game_screen.dart';
 import 'package:sudoku/screens/home/home_screen.dart';
@@ -222,6 +223,91 @@ void main() {
       await tester.pump();
     }
     expect(find.text('MORE THAN ONE SOLUTION'), findsOneWidget);
+  });
+
+  group('starting over a saved game', () {
+    Future<ProviderContainer> homeWithSave(
+      WidgetTester tester, {
+      required bool started,
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final container = ProviderContainer();
+      final game = container.read(gameProvider.notifier)
+        ..startCustom(Generator.fromGivens(_parse(_easy))!);
+      if (started) {
+        game
+          ..select(2)
+          ..placeDigit(4);
+      }
+      game.leave();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SudokuApp(),
+        ),
+      );
+      await tester.pump();
+      return container;
+    }
+
+    Future<void> close(WidgetTester tester, ProviderContainer c) async {
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    }
+
+    testWidgets('asks first, and Cancel keeps the save', (tester) async {
+      final container = await homeWithSave(tester, started: true);
+      await tester.tap(find.text('HARD'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('REPLACE SAVED GAME?'), findsOneWidget);
+
+      await tester.tap(find.text('CANCEL'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(GameScreen), findsNothing);
+      expect(container.read(gameProvider).status, GameStatus.idle);
+      expect(container.read(savedSnapshotProvider)!.values[2], 4);
+      await close(tester, container);
+    });
+
+    testWidgets('goes ahead when told to', (tester) async {
+      final container = await homeWithSave(tester, started: true);
+      await tester.tap(find.text('HARD'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('START NEW'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(GameScreen), findsOneWidget);
+      await close(tester, container);
+    });
+
+    testWidgets('does not ask about an untouched one', (tester) async {
+      final container = await homeWithSave(tester, started: false);
+      await tester.tap(find.text('HARD'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('REPLACE SAVED GAME?'), findsNothing);
+      expect(find.byType(GameScreen), findsOneWidget);
+      await close(tester, container);
+    });
+
+    testWidgets('the daily screen asks as well', (tester) async {
+      final container = await homeWithSave(tester, started: true);
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(MaterialPageRoute<void>(builder: (_) => const DailyScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('PLAY TODAY'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('REPLACE SAVED GAME?'), findsOneWidget);
+      expect(container.read(gameProvider).status, GameStatus.idle);
+      await close(tester, container);
+    });
   });
 
   testWidgets('the day changes at midnight without a restart', (tester) async {

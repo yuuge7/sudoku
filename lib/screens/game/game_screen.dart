@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../engine/hint_engine.dart';
-import '../../engine/units.dart';
 import '../../state/game_controller.dart';
 import '../../state/providers.dart';
 import '../../theme/brutal_theme.dart';
@@ -91,7 +90,9 @@ class GameScreen extends ConsumerWidget {
                     if (state.hint != null)
                       _HintBanner(
                         hint: state.hint!,
+                        step: state.hintStep,
                         animate: settings.animations,
+                        onNext: controller.nextHintStep,
                         onPlace: controller.applyHint,
                         onDismiss: controller.dismissHint,
                       ),
@@ -101,6 +102,7 @@ class GameScreen extends ConsumerWidget {
                       canRedo: state.canRedo,
                       notesMode: state.notesMode,
                       hintsLeft: state.hintsLeft,
+                      canHint: state.canHint,
                       showFill: settings.autoNotesButton,
                       onFill: controller.fillNotes,
                       onUndo: controller.undo,
@@ -396,13 +398,17 @@ class _PauseVeil extends StatelessWidget {
 class _HintBanner extends StatelessWidget {
   const _HintBanner({
     required this.hint,
+    required this.step,
     required this.animate,
+    required this.onNext,
     required this.onPlace,
     required this.onDismiss,
   });
 
   final Hint hint;
+  final int step;
   final bool animate;
+  final VoidCallback onNext;
   final VoidCallback onPlace;
   final VoidCallback onDismiss;
 
@@ -411,7 +417,10 @@ class _HintBanner extends StatelessWidget {
     final t = context.brutal;
     final l10n = context.l10n;
     final isMistake = hint.kind == HintKind.mistake;
-    final cell = Units.nameOf(hint.index);
+    final isLast = step >= hint.steps.length - 1;
+    final technique = hint.steps.isEmpty
+        ? hint.technique
+        : hint.steps[step].technique;
     final fg = isMistake ? t.onDanger : t.onSupport;
 
     final banner = BrutalSurface(
@@ -424,14 +433,13 @@ class _HintBanner extends StatelessWidget {
           Text(
             isMistake
                 ? l10n.hintMistakeTitle
-                : techniqueLabel(context, hint.technique),
+                : '${techniqueLabel(context, technique)}'
+                      '${hint.steps.length > 1 ? ' · ${step + 1}/${hint.steps.length}' : ''}',
             style: BrutalType.label(fg, size: 11),
           ),
           const SizedBox(height: 6),
           Text(
-            isMistake
-                ? l10n.hintMistakeBody(cell)
-                : l10n.hintPlaceBody('${hint.digit}', cell),
+            hintExplanation(context, hint, step),
             style: BrutalType.body(fg, size: 13),
           ),
           const SizedBox(height: 12),
@@ -440,11 +448,11 @@ class _HintBanner extends StatelessWidget {
               if (!isMistake) ...[
                 Expanded(
                   child: BrutalButton(
-                    label: l10n.hintPlace,
+                    label: isLast ? l10n.hintPlace : l10n.hintNext,
                     dense: true,
                     expand: true,
                     color: t.accent,
-                    onTap: onPlace,
+                    onTap: isLast ? onPlace : onNext,
                   ),
                 ),
                 const SizedBox(width: 8),

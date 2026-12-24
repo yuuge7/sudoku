@@ -30,7 +30,8 @@ class LogicalStep {
     this.digit,
     this.eliminations = const [],
     this.focus = const [],
-    this.unitId,
+    this.units = const [],
+    this.digits = const [],
   });
 
   final Technique technique;
@@ -47,11 +48,17 @@ class LogicalStep {
   /// Cells worth highlighting to explain the step.
   final List<int> focus;
 
-  /// Unit the reasoning happened in, if any. Index into [Units.all].
-  final int? unitId;
+  /// Units the reasoning happened in, as indices into [Units.all]. The ones it
+  /// starts from come first: a locked candidate lists where the digit is
+  /// confined and then where that rules it out, an X-Wing lists its two base
+  /// lines and then the two lines it clears.
+  final List<int> units;
 
-  /// English sentence; the UI builds its own localized copy from the fields
-  /// above, this is for tests and debugging.
+  /// The digits a pair or triple is made of. Empty for everything else.
+  final List<int> digits;
+
+  /// English sentence for tests and debugging. The UI builds its own localized
+  /// copy from the fields above.
   final String explanation;
 
   bool get isPlacement =>

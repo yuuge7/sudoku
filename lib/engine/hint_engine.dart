@@ -16,9 +16,7 @@ class Hint {
     required this.index,
     required this.technique,
     this.digit,
-    this.focus = const [],
-    this.unitId,
-    this.explanation = '',
+    this.steps = const [],
   });
 
   final HintKind kind;
@@ -30,10 +28,13 @@ class Hint {
   /// rather than handing over the answer.
   final int? digit;
 
+  /// Hardest technique among the [steps].
   final Technique technique;
-  final List<int> focus;
-  final int? unitId;
-  final String explanation;
+
+  /// The reasoning, in order: whatever has to be ruled out first, then the
+  /// placement itself. Every step is needed by a later one. Empty for a mistake
+  /// and when no known technique applies.
+  final List<LogicalStep> steps;
 }
 
 /// Turns the current board into advice.
@@ -53,35 +54,32 @@ class HintEngine {
           kind: HintKind.mistake,
           index: i,
           technique: Technique.nakedSingle,
-          focus: [i],
-          explanation: '${Units.nameOf(i)} cannot be $value.',
         );
       }
     }
 
     final solver = LogicSolver(current);
-    var hardest = Technique.nakedSingle;
+    final ruledOut = <LogicalStep>[];
 
-    // Walk past pure-elimination steps: a player who is not tracking pencil
-    // marks cannot act on "remove 7 from R3C4", but the placement it unlocks is
-    // still the right thing to point at.
+    // A step that only rules digits out is not advice on its own: a player who
+    // is not tracking pencil marks cannot act on it. Walk on to the placement it
+    // unlocks, and keep the steps to explain how we got there.
     for (var guard = 0; guard < 200; guard++) {
       final step = solver.nextStep();
       if (step == null) break;
-      if (step.technique.rank > hardest.rank) hardest = step.technique;
       if (step.isPlacement) {
+        final steps = _needed(current, [...ruledOut, step]);
         return Hint(
           kind: HintKind.placement,
           index: step.index!,
           digit: step.digit,
-          technique: hardest.rank > step.technique.rank
-              ? hardest
-              : step.technique,
-          focus: step.focus,
-          unitId: step.unitId,
-          explanation: step.explanation,
+          technique: steps
+              .map((s) => s.technique)
+              .reduce((a, b) => a.rank >= b.rank ? a : b),
+          steps: steps,
         );
       }
+      ruledOut.add(step);
       solver.apply(step);
     }
 
@@ -104,8 +102,28 @@ class HintEngine {
       index: best,
       digit: solution[best],
       technique: Technique.guess,
-      focus: [best],
-      explanation: '${Units.nameOf(best)} is ${solution[best]}.',
     );
+  }
+
+  /// Drops every step the final placement does not depend on. The solver takes
+  /// whatever it finds first, which is often in another corner of the board.
+  static List<LogicalStep> _needed(List<int> board, List<LogicalStep> steps) {
+    final kept = List<LogicalStep>.of(steps);
+    // Backwards, so that dropping a step also frees the ones that fed it.
+    for (var i = kept.length - 2; i >= 0; i--) {
+      final without = List<LogicalStep>.of(kept)..removeAt(i);
+      if (_follows(board, without)) kept.removeAt(i);
+    }
+    return kept;
+  }
+
+  /// Whether each step is justified by the ones before it.
+  static bool _follows(List<int> board, List<LogicalStep> steps) {
+    final solver = LogicSolver(board);
+    for (final step in steps) {
+      if (!solver.holds(step)) return false;
+      solver.apply(step);
+    }
+    return true;
   }
 }

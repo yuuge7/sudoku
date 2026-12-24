@@ -14,6 +14,7 @@ import '../../utils/format.dart';
 import '../custom/custom_screen.dart';
 import '../daily/daily_screen.dart';
 import '../game/game_screen.dart';
+import '../game/replace_saved.dart';
 import '../history/history_screen.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
@@ -65,7 +66,9 @@ class HomeScreen extends ConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _DifficultyRow(
                     difficulty: difficulty,
-                    onTap: () {
+                    onTap: () async {
+                      if (!await confirmReplaceSaved(context, ref)) return;
+                      if (!context.mounted) return;
                       ref.read(gameProvider.notifier).startNew(difficulty);
                       _push(context, const GameScreen());
                     },

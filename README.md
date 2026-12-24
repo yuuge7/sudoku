@@ -39,10 +39,12 @@ always has a real deduction to show you.
 - Full undo/redo, including the notes a placement wiped out.
 - Hints that teach: each one names the technique (*hidden single*,
   *locked candidates*, *X-Wing*, …) and explains the deduction before you
-  choose whether to place the digit.
+  choose whether to place the digit. When something has to be ruled out first,
+  the hint walks through it one step at a time and shades the cells involved.
 - Configurable mistake limit — 3, 5, or off entirely for a zen run.
 - Auto-save on every move. Kill the app mid-puzzle and it comes back untouched,
-  timer included.
+  timer included. There is one save slot, and starting another puzzle asks
+  before it replaces a game you have made progress in.
 
 **Daily Challenge**
 - One puzzle per calendar day, derived from the date, so every device gets the

@@ -18,6 +18,16 @@ const _easy =
 const _hard =
     '000000012000000003002300400001800005060070800000009000008500000900040500470006000';
 
+// Mid-game boards where the next hint needs the rare techniques.
+const _fiveStepBoard =
+    '632005970700390000100672534900003000803706109007809040070004080000007002000530090';
+const _tripleBoard =
+    '800500090007000800200000307089600702002000609000200508008400000104020900305906080';
+const _xWingRowsBoard =
+    '081796054060415980549823167950048016106059408834167529418902605005684091690501840';
+const _xWingColumnsBoard =
+    '060020085070000060890006030630012598250068103080003620016000002020647019940231056';
+
 void main() {
   group('units', () {
     test('every cell has 20 peers', () {
@@ -230,7 +240,60 @@ void main() {
       expect(hint, isNotNull);
       expect(hint!.kind, HintKind.placement);
       expect(hint.digit, solution[hint.index]);
-      expect(hint.explanation, isNotEmpty);
+      expect(hint.steps.last.digit, hint.digit);
+      expect(hint.steps.last.index, hint.index);
+    });
+
+    test('every step is sound, needed and in order', () {
+      final seen = <Technique>{};
+      var multiStep = 0;
+      final boards = [
+        _fiveStepBoard,
+        _tripleBoard,
+        _xWingRowsBoard,
+        _xWingColumnsBoard,
+        for (var seed = 1; seed <= 4; seed++)
+          Generator.generate(Difficulty.hard, seed: seed).givens.join(),
+      ];
+      for (final text in boards) {
+        final board = parse(text);
+        final solution = Solver.solve(board)!;
+        while (board.contains(0)) {
+          final hint = HintEngine.next(board, solution)!;
+          expect(hint.digit, solution[hint.index]);
+          expect(hint.steps, isNotEmpty);
+          if (hint.steps.length > 1) multiStep++;
+
+          bool follows(Iterable<LogicalStep> steps) {
+            final solver = LogicSolver(board);
+            for (final step in steps) {
+              if (!solver.holds(step)) return false;
+              solver.apply(step);
+            }
+            return true;
+          }
+
+          expect(follows(hint.steps), isTrue);
+          for (final step in hint.steps) {
+            seen.add(step.technique);
+            for (final (index, digit) in step.eliminations) {
+              expect(solution[index], isNot(digit));
+            }
+            if (step == hint.steps.last) continue;
+            expect(
+              follows(hint.steps.where((s) => s != step)),
+              isFalse,
+              reason: 'an explanation should not wander off: $step',
+            );
+          }
+          board[hint.index] = hint.digit!;
+        }
+      }
+      expect(multiStep, greaterThan(0));
+      expect(
+        seen,
+        containsAll(Technique.values.where((t) => t != Technique.guess)),
+      );
     });
   });
 }
