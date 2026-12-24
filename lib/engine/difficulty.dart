@@ -98,7 +98,7 @@ enum Difficulty {
   final int attempts;
 
   /// Whether clues are removed in 180-degree-rotational pairs. Pretty, but it
-  /// caps how far you can dig — so the two hardest tiers dig freely.
+  /// caps how far you can dig — so the hardest tier digs freely.
   final bool symmetric;
 
   /// Persisted as a string so reordering the enum never corrupts saved data.

@@ -27,7 +27,7 @@ class HomeScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final saved = ref.watch(savedSnapshotProvider);
     final animations = ref.watch(settingsProvider).animations;
-    final today = DateTime.now();
+    final today = ref.watch(todayProvider);
     final dailySolved = ref
         .watch(dailyProvider)
         .containsKey(DailyEntry.keyFor(today));
@@ -156,12 +156,14 @@ class _Masthead extends StatelessWidget {
                 BrutalPressable(
                   onTap: onSettings,
                   padding: const EdgeInsets.all(10),
+                  semanticLabel: context.l10n.settings,
                   child: Icon(Icons.tune, size: 20, color: t.ink),
                 ),
                 const SizedBox(height: 10),
                 BrutalPressable(
                   onTap: onStats,
                   padding: const EdgeInsets.all(10),
+                  semanticLabel: context.l10n.stats,
                   child: Icon(Icons.leaderboard, size: 20, color: t.ink),
                 ),
               ],
@@ -311,6 +313,7 @@ class _DailyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.brutal;
     final difficulty = Generator.dailyDifficulty(date);
+    final onColor = solved ? t.onSupport : t.ink;
     return BrutalPressable(
       onTap: onTap,
       color: solved ? t.support : t.surface,
@@ -337,14 +340,14 @@ class _DailyTile extends StatelessWidget {
               children: [
                 Text(
                   solved ? context.l10n.todayDone : context.l10n.todayPending,
-                  style: BrutalType.label(t.ink, size: 11),
+                  style: BrutalType.label(onColor, size: 11),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   '${monthName(context, date.month)} · '
                   '${difficultyLabel(context, difficulty)}',
                   style: BrutalType.body(
-                    t.ink.withValues(alpha: 0.7),
+                    onColor.withValues(alpha: 0.7),
                     size: 12,
                   ),
                 ),
@@ -356,7 +359,6 @@ class _DailyTile extends StatelessWidget {
               label: '$streak',
               icon: Icons.local_fire_department,
               color: t.danger,
-              textColor: t.paper,
             ),
         ],
       ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'json_read.dart';
+
 /// User preferences. All local, all optional, none of it leaves the device.
 class AppSettings {
   const AppSettings({
@@ -119,20 +121,20 @@ class AppSettings {
         (m) => m.name == json['themeMode'],
         orElse: () => ThemeMode.system,
       ),
-      paletteId: json['palette'] as String? ?? 'acid',
-      mistakeLimit: json['mistakeLimit'] as int? ?? 3,
-      highlightPeers: json['highlightPeers'] as bool? ?? true,
-      highlightSameDigit: json['highlightSameDigit'] as bool? ?? true,
-      showRemaining: json['showRemaining'] as bool? ?? true,
-      autoCleanNotes: json['autoCleanNotes'] as bool? ?? true,
-      showTimer: json['showTimer'] as bool? ?? true,
-      haptics: json['haptics'] as bool? ?? true,
-      sound: json['sound'] as bool? ?? false,
-      animations: json['animations'] as bool? ?? true,
-      completionFlash: json['completionFlash'] as bool? ?? true,
-      autoNotesButton: json['autoNotesButton'] as bool? ?? false,
-      confirmOnQuit: json['confirmOnQuit'] as bool? ?? true,
-      localeCode: json['locale'] as String?,
+      paletteId: readString(json['palette']) ?? 'acid',
+      mistakeLimit: readCount(json['mistakeLimit'], 3),
+      highlightPeers: readBool(json['highlightPeers'], true),
+      highlightSameDigit: readBool(json['highlightSameDigit'], true),
+      showRemaining: readBool(json['showRemaining'], true),
+      autoCleanNotes: readBool(json['autoCleanNotes'], true),
+      showTimer: readBool(json['showTimer'], true),
+      haptics: readBool(json['haptics'], true),
+      sound: readBool(json['sound'], false),
+      animations: readBool(json['animations'], true),
+      completionFlash: readBool(json['completionFlash'], true),
+      autoNotesButton: readBool(json['autoNotesButton'], false),
+      confirmOnQuit: readBool(json['confirmOnQuit'], true),
+      localeCode: readString(json['locale']),
     );
   }
 }

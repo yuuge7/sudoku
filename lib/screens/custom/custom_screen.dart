@@ -1,11 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/generator.dart';
 import '../../engine/solver.dart';
 import '../../engine/units.dart';
 import '../../state/game_controller.dart';
+import '../../state/puzzle_isolate.dart';
 import '../../theme/brutal_theme.dart';
 import '../../theme/tokens.dart';
 import '../../theme/widgets/brutal_widgets.dart';
@@ -32,6 +31,8 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
   int get _clueCount => _values.where((v) => v != 0).length;
 
   void _setDigit(int digit) {
+    // The grid being checked is the grid that gets played.
+    if (_checking) return;
     setState(() {
       _values[_selected] = _values[_selected] == digit ? 0 : digit;
       _error = null;
@@ -40,10 +41,13 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
     });
   }
 
-  void _clear() => setState(() {
-    _values.fillRange(0, Units.cells, 0);
-    _error = null;
-  });
+  void _clear() {
+    if (_checking) return;
+    setState(() {
+      _values.fillRange(0, Units.cells, 0);
+      _error = null;
+    });
+  }
 
   Future<void> _validate() async {
     final l10n = context.l10n;
@@ -57,27 +61,26 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
     }
 
     setState(() => _checking = true);
-    final count = await compute(_countSolutions, List<int>.of(_values));
+    final check = await checkCustom(_values);
     if (!mounted) return;
     setState(() => _checking = false);
 
-    if (count == 0) {
+    if (check.solutions == 0) {
       setState(() => _error = l10n.noSolution);
       return;
     }
-    if (count > 1) {
+    if (check.solutions > 1) {
       setState(() => _error = l10n.notUnique);
       return;
     }
 
-    final puzzle = Generator.fromGivens(_values);
+    final puzzle = check.puzzle;
     if (puzzle == null) {
       setState(() => _error = l10n.invalidPuzzle);
       return;
     }
 
     ref.read(gameProvider.notifier).startCustom(puzzle);
-    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const GameScreen()),
     );
@@ -105,16 +108,28 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
                 style: BrutalType.body(t.ink.withValues(alpha: 0.7), size: 13),
               ),
               const SizedBox(height: 18),
-              _EntryGrid(
-                values: _values,
-                selected: _selected,
-                onTap: (index) => setState(() => _selected = index),
+              MediaQuery.withNoTextScaling(
+                child: _EntryGrid(
+                  values: _values,
+                  selected: _selected,
+                  onTap: (index) => setState(() => _selected = index),
+                ),
               ),
               const SizedBox(height: 14),
               Row(
                 children: [
-                  BrutalChip(label: l10n.customCells('$_clueCount')),
-                  const Spacer(),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: BrutalChip(
+                          label: l10n.customCells('$_clueCount'),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   BrutalButton(
                     label: l10n.clearAll,
                     dense: true,
@@ -131,7 +146,7 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     _error!,
-                    style: BrutalType.label(t.paper, size: 11),
+                    style: BrutalType.label(t.onDanger, size: 11),
                   ),
                 ),
               ],
@@ -171,8 +186,6 @@ class _CustomScreenState extends ConsumerState<CustomScreen> {
     );
   }
 }
-
-int _countSolutions(List<int> grid) => Solver.countSolutions(grid, limit: 2);
 
 class _EntryGrid extends StatelessWidget {
   const _EntryGrid({

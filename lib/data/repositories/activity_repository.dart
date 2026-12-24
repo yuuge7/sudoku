@@ -1,5 +1,6 @@
 import '../hive_boxes.dart';
 import '../models/day_activity.dart';
+import '../models/json_read.dart';
 import '../models/stats.dart';
 
 /// Per-day play history, kept for as long as the app is installed.
@@ -9,7 +10,9 @@ class ActivityRepository {
     final out = <String, DayActivity>{};
     for (final key in box.keys) {
       final value = box.get(key);
-      if (value is Map) out['$key'] = DayActivity.fromJson(value);
+      // The box key is the authority on which day this is; screens parse it.
+      if (value is! Map || !isDayKey('$key')) continue;
+      out['$key'] = DayActivity.fromJson({...value, 'day': '$key'});
     }
     return out;
   }
@@ -35,15 +38,7 @@ class ActivityRepository {
   /// The same calendar day in earlier years, newest first. This is what powers
   /// the "on this day" panel.
   List<DayActivity> onThisDay(DateTime date) {
-    final all = load();
-    final matches = all.values.where((a) {
-      if (a.dayKey.isEmpty) return false;
-      final day = DayActivity.parseKey(a.dayKey);
-      return day.month == date.month &&
-          day.day == date.day &&
-          day.year != date.year;
-    }).toList()..sort((a, b) => b.dayKey.compareTo(a.dayKey));
-    return matches;
+    return DayActivity.onThisDay(load().values, date);
   }
 
   /// Years that have at least one recorded day, ascending.

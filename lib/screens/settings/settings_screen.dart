@@ -228,10 +228,13 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ],
     );
-    if (confirmed != true) return;
-    await ref.read(statsProvider.notifier).reset();
-    await ref.read(dailyProvider.notifier).reset();
-    await ref.read(activityProvider.notifier).reset();
+    if (confirmed != true || !context.mounted) return;
+    // Looked up before the first await: leaving the screen half way through
+    // must not leave half of the records behind.
+    final stats = ref.read(statsProvider.notifier);
+    final daily = ref.read(dailyProvider.notifier);
+    final activity = ref.read(activityProvider.notifier);
+    await Future.wait([stats.reset(), daily.reset(), activity.reset()]);
   }
 }
 

@@ -23,9 +23,14 @@ class Achievement {
 
 /// Derived from the stored aggregates only — nothing extra is persisted, so
 /// adding or changing a badge never needs a data migration.
-List<Achievement> computeAchievements(StatsSummary stats, int dailyStreak) {
+///
+/// Every input only ever grows, so a badge that was earned stays earned:
+/// [bestDailyStreak] is the longest streak ever, not the current one.
+List<Achievement> computeAchievements(StatsSummary stats, int bestDailyStreak) {
   final easyBest = stats[Difficulty.easy].bestSeconds;
-  final nightWin = stats.recent.any((r) => r.won && r.finishedAt.hour < 4);
+  // The history covers wins from before the aggregate existed.
+  final nightWin =
+      stats.totalNightWins > 0 || stats.recent.any((r) => r.isNightWin);
 
   return [
     Achievement(
@@ -49,8 +54,8 @@ List<Achievement> computeAchievements(StatsSummary stats, int dailyStreak) {
     Achievement(
       id: AchievementId.week,
       icon: Icons.calendar_month,
-      unlocked: dailyStreak >= 7,
-      progress: (dailyStreak / 7).clamp(0, 1),
+      unlocked: bestDailyStreak >= 7,
+      progress: (bestDailyStreak / 7).clamp(0, 1),
     ),
     Achievement(
       id: AchievementId.hundred,
@@ -61,7 +66,7 @@ List<Achievement> computeAchievements(StatsSummary stats, int dailyStreak) {
     Achievement(
       id: AchievementId.speed,
       icon: Icons.bolt,
-      unlocked: easyBest > 0 && easyBest <= 180,
+      unlocked: easyBest > 0 && easyBest < 180,
       progress: easyBest == 0 ? 0 : (180 / easyBest).clamp(0, 1),
     ),
     Achievement(

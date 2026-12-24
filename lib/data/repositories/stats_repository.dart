@@ -1,5 +1,6 @@
 import '../../engine/difficulty.dart';
 import '../hive_boxes.dart';
+import '../models/json_read.dart';
 import '../models/stats.dart';
 
 /// Per-difficulty aggregates plus a bounded history of finished games.
@@ -14,10 +15,10 @@ class StatsRepository {
     final byDifficulty = <Difficulty, DifficultyStats>{};
     for (final difficulty in Difficulty.values) {
       byDifficulty[difficulty] = DifficultyStats.fromJson(
-        box.get(difficulty.id) as Map<dynamic, dynamic>?,
+        readMap(box.get(difficulty.id)),
       );
     }
-    final raw = (box.get(_historyKey) as List<dynamic>?) ?? const [];
+    final raw = _history(box.get(_historyKey));
     final recent = raw
         .whereType<Map<dynamic, dynamic>>()
         .map(GameResult.fromJson)
@@ -28,16 +29,21 @@ class StatsRepository {
   Future<StatsSummary> record(GameResult result) async {
     final box = HiveBoxes.box(HiveBoxes.stats);
     final current = DifficultyStats.fromJson(
-      box.get(result.difficulty.id) as Map<dynamic, dynamic>?,
+      readMap(box.get(result.difficulty.id)),
     );
-    await box.put(result.difficulty.id, current.merge(result).toJson());
-
-    final raw = (box.get(_historyKey) as List<dynamic>?) ?? const [];
+    final raw = _history(box.get(_historyKey));
     final history = [result.toJson(), ...raw].take(historyLimit).toList();
-    await box.put(_historyKey, history);
+    // One batch, so the aggregate and the history always agree.
+    await box.putAll({
+      result.difficulty.id: current.merge(result).toJson(),
+      _historyKey: history,
+    });
 
     return load();
   }
+
+  static List<dynamic> _history(Object? value) =>
+      value is List ? value : const [];
 
   Future<void> reset() => HiveBoxes.box(HiveBoxes.stats).clear();
 }

@@ -1,11 +1,12 @@
 import '../hive_boxes.dart';
 import '../models/app_settings.dart';
+import '../models/json_read.dart';
 
 class SettingsRepository {
   static const String _key = 'settings';
 
   AppSettings load() => AppSettings.fromJson(
-    HiveBoxes.box(HiveBoxes.settings).get(_key) as Map<dynamic, dynamic>?,
+    readMap(HiveBoxes.box(HiveBoxes.settings).get(_key)),
   );
 
   Future<void> save(AppSettings settings) =>

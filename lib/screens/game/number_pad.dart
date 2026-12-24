@@ -76,6 +76,8 @@ class _DigitKey extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.brutal;
     final exhausted = remaining <= 0;
+    // An exhausted key is drawn disabled, on a neutral fill.
+    final fg = exhausted ? t.ink : t.on(accent);
     return BrutalPressable(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -86,11 +88,15 @@ class _DigitKey extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '$digit',
-            style: BrutalType.number(
-              exhausted ? t.ink.withValues(alpha: 0.25) : t.ink,
-              size: 24,
+          // Nine keys share the width, so a large system font has to give way.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$digit',
+              style: BrutalType.number(
+                fg.withValues(alpha: exhausted ? 0.25 : 1),
+                size: 24,
+              ),
             ),
           ),
           if (showRemaining) ...[
@@ -98,7 +104,7 @@ class _DigitKey extends StatelessWidget {
             Text(
               exhausted ? '·' : '$remaining',
               style: BrutalType.digit(
-                t.ink.withValues(alpha: exhausted ? 0.25 : 0.5),
+                fg.withValues(alpha: exhausted ? 0.25 : 0.5),
                 size: 9,
               ),
             ),

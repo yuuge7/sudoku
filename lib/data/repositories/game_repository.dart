@@ -1,5 +1,6 @@
 import '../hive_boxes.dart';
 import '../models/game_snapshot.dart';
+import '../models/json_read.dart';
 
 /// Holds the single game in progress. Written after every move, so a kill from
 /// the task switcher costs nothing.
@@ -7,7 +8,7 @@ class GameRepository {
   static const String _currentKey = 'current';
 
   GameSnapshot? load() => GameSnapshot.fromJson(
-    HiveBoxes.box(HiveBoxes.game).get(_currentKey) as Map<dynamic, dynamic>?,
+    readMap(HiveBoxes.box(HiveBoxes.game).get(_currentKey)),
   );
 
   Future<void> save(GameSnapshot snapshot) =>

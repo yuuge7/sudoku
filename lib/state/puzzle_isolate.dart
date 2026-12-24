@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/models/game_snapshot.dart';
 import '../engine/difficulty.dart';
 import '../engine/generator.dart';
+import '../engine/solver.dart';
 
 /// Puzzle generation off the UI thread.
 ///
@@ -31,6 +32,30 @@ Future<GameSnapshot> generateDaily(DateTime date, String dayKey) async {
     'dayKey': dayKey,
   });
   return GameSnapshot.fromJson(json)!;
+}
+
+/// Outcome of checking a hand-entered grid.
+class CustomCheck {
+  const CustomCheck({required this.solutions, this.puzzle});
+
+  /// Capped at two: anything past one is already not a Sudoku.
+  final int solutions;
+
+  /// Set only when there is exactly one solution.
+  final Puzzle? puzzle;
+}
+
+/// Validates and rates a hand-entered grid. All of it runs in the isolate:
+/// a sparse grid can keep the solver busy long enough to freeze the screen.
+Future<CustomCheck> checkCustom(List<int> givens) =>
+    compute(_checkCustom, List<int>.of(givens));
+
+CustomCheck _checkCustom(List<int> givens) {
+  final solutions = Solver.countSolutions(givens, limit: 2);
+  return CustomCheck(
+    solutions: solutions,
+    puzzle: solutions == 1 ? Generator.fromGivens(givens) : null,
+  );
 }
 
 Map<String, dynamic> _generate(Map<String, dynamic> request) {

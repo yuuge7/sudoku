@@ -1,0 +1,8 @@
+# Actions are pinned to commits because the release job holds the signing key.
+# This keeps the pins from going stale.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

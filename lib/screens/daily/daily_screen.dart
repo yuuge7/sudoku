@@ -26,13 +26,13 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
+    final now = ref.read(todayProvider);
     _month = DateTime(now.year, now.month);
   }
 
   void _shiftMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta);
-    final now = DateTime.now();
+    final now = ref.read(todayProvider);
     if (next.isAfter(DateTime(now.year, now.month))) return;
     setState(() => _month = next);
   }
@@ -49,7 +49,7 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
     final l10n = context.l10n;
     final entries = ref.watch(dailyProvider);
     final streak = ref.read(dailyProvider.notifier).streak;
-    final today = DateTime.now();
+    final today = ref.watch(todayProvider);
     final todayKey = DailyEntry.keyFor(today);
     final solvedToday = entries.containsKey(todayKey);
 
@@ -68,7 +68,6 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                         label: '$streak',
                         icon: Icons.local_fire_department,
                         color: t.danger,
-                        textColor: t.paper,
                       )
                     : null,
               ),
@@ -114,6 +113,8 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                 children: [
                   BrutalPressable(
                     onTap: () => _shiftMonth(-1),
+                    semanticLabel: MaterialLocalizations.of(context)
+                        .previousMonthTooltip,
                     padding: const EdgeInsets.all(8),
                     offset: 3,
                     child: Icon(Icons.chevron_left, size: 20, color: t.ink),
@@ -127,6 +128,8 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                   ),
                   BrutalPressable(
                     onTap: () => _shiftMonth(1),
+                    semanticLabel: MaterialLocalizations.of(context)
+                        .nextMonthTooltip,
                     padding: const EdgeInsets.all(8),
                     offset: 3,
                     child: Icon(Icons.chevron_right, size: 20, color: t.ink),
@@ -134,10 +137,15 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              _MonthGrid(month: _month, entries: entries, onPick: _play),
+              _MonthGrid(
+                month: _month,
+                today: today,
+                entries: entries,
+                onPick: _play,
+              ),
               const SizedBox(height: 20),
               Text(
-                l10n.daysSolved('${entries.length}'),
+                l10n.daysSolved(entries.length),
                 textAlign: TextAlign.center,
                 style: BrutalType.label(
                   t.ink.withValues(alpha: 0.55),
@@ -155,11 +163,13 @@ class _DailyScreenState extends ConsumerState<DailyScreen> {
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
+    required this.today,
     required this.entries,
     required this.onPick,
   });
 
   final DateTime month;
+  final DateTime today;
   final Map<String, DailyEntry> entries;
   final ValueChanged<DateTime> onPick;
 
@@ -170,7 +180,6 @@ class _MonthGrid extends StatelessWidget {
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     // Monday-first grid: weekday 1 (Monday) must land in column 0.
     final leading = first.weekday - 1;
-    final today = DateTime.now();
     final initials = weekdayInitials(context);
 
     return BrutalSurface(
@@ -209,18 +218,17 @@ class _MonthGrid extends StatelessWidget {
               final key = DailyEntry.keyFor(date);
               final entry = entries[key];
               final isToday = DailyEntry.keyFor(today) == key;
-              final isFuture = date.isAfter(
-                DateTime(today.year, today.month, today.day),
-              );
+              final isFuture = date.isAfter(today);
+              final fill = entry == null
+                  ? null
+                  : (entry.flawless ? t.accent : t.support);
 
               return GestureDetector(
                 onTap: isFuture ? null : () => onPick(date),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: entry != null
-                        ? (entry.flawless ? t.accent : t.support)
-                        : Colors.transparent,
+                    color: fill ?? Colors.transparent,
                     border: Border.all(
                       color: isFuture ? t.ink.withValues(alpha: 0.25) : t.ink,
                       width: isToday ? 3 : 1.5,
@@ -229,9 +237,7 @@ class _MonthGrid extends StatelessWidget {
                   child: Text(
                     '$day',
                     style: BrutalType.digit(
-                      isFuture
-                          ? t.ink.withValues(alpha: 0.25)
-                          : (entry != null ? t.onAccent : t.ink),
+                      isFuture ? t.ink.withValues(alpha: 0.25) : t.on(fill),
                       size: 13,
                     ),
                   ),

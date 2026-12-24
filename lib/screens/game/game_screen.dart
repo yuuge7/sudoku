@@ -23,11 +23,20 @@ class GameScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final snapshot = state.snapshot;
 
-    if (state.status == GameStatus.loading || snapshot == null) {
-      return const _GeneratingScreen();
-    }
-
     final controller = ref.read(gameProvider.notifier);
+    if (state.status == GameStatus.loading) {
+      return PopScope(
+        // Backing out cancels the puzzle; it must not start behind the home
+        // screen and replace the saved game.
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) controller.leave();
+        },
+        child: const _GeneratingScreen(),
+      );
+    }
+    // The game is already put away while this screen is still sliding out.
+    if (snapshot == null) return const Scaffold();
+
     final finished =
         state.status == GameStatus.won || state.status == GameStatus.lost;
 
@@ -37,18 +46,18 @@ class GameScreen extends ConsumerWidget {
         if (didPop) return;
         if (finished) {
           await controller.discard();
-          if (context.mounted) Navigator.of(context).pop();
+          if (context.mounted) _close(context);
           return;
         }
         if (!settings.confirmOnQuit) {
           controller.leave();
-          if (context.mounted) Navigator.of(context).pop();
+          _close(context);
           return;
         }
         final leave = await _confirmQuit(context);
-        if (leave == true) {
+        if (leave == true && context.mounted) {
           controller.leave();
-          if (context.mounted) Navigator.of(context).pop();
+          _close(context);
         }
       },
       child: Scaffold(
@@ -131,13 +140,32 @@ class GameScreen extends ConsumerWidget {
                               children: [
                                 Expanded(child: Center(child: board)),
                                 const SizedBox(width: 20),
-                                Expanded(child: controls),
+                                // A hint banner can be taller than a phone held
+                                // sideways; the keys stay reachable.
+                                Expanded(
+                                  child: Center(
+                                    child: SingleChildScrollView(
+                                      reverse: true,
+                                      child: controls,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           )
                         else ...[
                           Expanded(child: Center(child: board)),
-                          controls,
+                          // Capped, so that a hint on a small screen with large
+                          // text scrolls instead of squeezing out the board.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: constraints.maxHeight * 0.55,
+                            ),
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              child: controls,
+                            ),
+                          ),
                         ],
                       ],
                     ),
@@ -148,14 +176,10 @@ class GameScreen extends ConsumerWidget {
                           animate: settings.animations,
                           onHome: () async {
                             await controller.discard();
-                            if (context.mounted) Navigator.of(context).pop();
+                            if (context.mounted) _close(context);
                           },
-                          onAgain: () {
-                            final difficulty = snapshot.difficulty;
-                            controller.discard().then((_) {
-                              controller.startNew(difficulty);
-                            });
-                          },
+                          onAgain: () =>
+                              controller.startNew(snapshot.difficulty),
                         ),
                       ),
                   ],
@@ -166,6 +190,14 @@ class GameScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Pops this screen, once. The buttons that lead here wait on storage first,
+  /// so a double tap would otherwise pop the home screen as well.
+  static void _close(BuildContext context) {
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop();
+    }
   }
 
   static Future<bool?> _confirmQuit(BuildContext context) {
@@ -240,6 +272,7 @@ class _GameHeader extends StatelessWidget {
         BrutalPressable(
           onTap: onBack,
           padding: const EdgeInsets.all(10),
+          semanticLabel: context.l10n.back,
           child: Icon(Icons.arrow_back, size: 20, color: t.ink),
         ),
         const SizedBox(width: 10),
@@ -249,6 +282,8 @@ class _GameHeader extends StatelessWidget {
             children: [
               Text(
                 difficultyLabel(context, snapshot.difficulty),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: BrutalType.title(t.ink, size: 20),
               ),
               const SizedBox(height: 4),
@@ -263,14 +298,27 @@ class _GameHeader extends StatelessWidget {
                     const SizedBox(width: 6),
                   ],
                   if (mistakeLimit > 0)
-                    Text(
-                      '${context.l10n.mistakes} '
-                      '${snapshot.mistakes}/$mistakeLimit',
-                      style: BrutalType.label(
-                        snapshot.mistakes > 0
-                            ? t.danger
-                            : t.ink.withValues(alpha: 0.55),
-                        size: 10,
+                    Flexible(
+                      child: Container(
+                        // A filled tag, because the danger colour is too close
+                        // to some papers to carry small text on its own.
+                        color: snapshot.mistakes > 0 ? t.danger : null,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: snapshot.mistakes > 0 ? 4 : 0,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          '${context.l10n.mistakes} '
+                          '${snapshot.mistakes}/$mistakeLimit',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BrutalType.label(
+                            snapshot.mistakes > 0
+                                ? t.onDanger
+                                : t.ink.withValues(alpha: 0.55),
+                            size: 10,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -279,15 +327,27 @@ class _GameHeader extends StatelessWidget {
           ),
         ),
         if (showTimer) ...[
-          Text(
-            formatDuration(snapshot.elapsedSeconds),
-            style: BrutalType.number(t.ink, size: 26),
+          // Capped, so a large system font shrinks the clock instead of pushing
+          // the title off the row.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 104),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                formatDuration(snapshot.elapsedSeconds),
+                style: BrutalType.number(t.ink, size: 26),
+              ),
+            ),
           ),
           const SizedBox(width: 10),
         ],
         BrutalPressable(
           onTap: onPause,
           padding: const EdgeInsets.all(10),
+          semanticLabel: state.paused
+              ? context.l10n.resume
+              : context.l10n.pauseAction,
           child: Icon(
             state.paused ? Icons.play_arrow : Icons.pause,
             size: 20,
@@ -352,6 +412,7 @@ class _HintBanner extends StatelessWidget {
     final l10n = context.l10n;
     final isMistake = hint.kind == HintKind.mistake;
     final cell = Units.nameOf(hint.index);
+    final fg = isMistake ? t.onDanger : t.onSupport;
 
     final banner = BrutalSurface(
       color: isMistake ? t.danger : t.support,
@@ -364,14 +425,14 @@ class _HintBanner extends StatelessWidget {
             isMistake
                 ? l10n.hintMistakeTitle
                 : techniqueLabel(context, hint.technique),
-            style: BrutalType.label(isMistake ? t.paper : t.ink, size: 11),
+            style: BrutalType.label(fg, size: 11),
           ),
           const SizedBox(height: 6),
           Text(
             isMistake
                 ? l10n.hintMistakeBody(cell)
                 : l10n.hintPlaceBody('${hint.digit}', cell),
-            style: BrutalType.body(isMistake ? t.paper : t.ink, size: 13),
+            style: BrutalType.body(fg, size: 13),
           ),
           const SizedBox(height: 12),
           Row(
@@ -425,12 +486,8 @@ class _EndOverlay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.brutal;
     final l10n = context.l10n;
-    final snapshot = ref.watch(gameProvider).snapshot!;
-    final stats = ref.watch(statsProvider)[snapshot.difficulty];
-    final isRecord =
-        won &&
-        stats.bestSeconds > 0 &&
-        snapshot.elapsedSeconds <= stats.bestSeconds;
+    final game = ref.watch(gameProvider);
+    final snapshot = game.snapshot!;
 
     final card = Container(
       color: t.paper.withValues(alpha: 0.94),
@@ -467,7 +524,7 @@ class _EndOverlay extends ConsumerWidget {
               ),
               _EndStat(
                 label: l10n.mistakes,
-                value: '${snapshot.mistakes}',
+                value: '${snapshot.totalMistakes}',
                 onAccent: won,
               ),
               _EndStat(
@@ -475,13 +532,12 @@ class _EndOverlay extends ConsumerWidget {
                 value: '${snapshot.hintsUsed}',
                 onAccent: won,
               ),
-              if (isRecord) ...[
+              if (game.isRecord) ...[
                 const SizedBox(height: 12),
                 BrutalChip(
                   label: l10n.newRecord,
                   icon: Icons.emoji_events,
                   color: t.danger,
-                  textColor: t.paper,
                 ),
               ],
               const SizedBox(height: 22),
@@ -495,8 +551,8 @@ class _EndOverlay extends ConsumerWidget {
                       text: l10n.shareResult(
                         difficultyLabel(context, snapshot.difficulty),
                         formatDuration(snapshot.elapsedSeconds),
-                        '${snapshot.mistakes}',
-                        '${snapshot.hintsUsed}',
+                        snapshot.totalMistakes,
+                        snapshot.hintsUsed,
                       ),
                     ),
                   ),
@@ -552,16 +608,36 @@ class _EndStat extends StatelessWidget {
     final color = onAccent ? t.onAccent : t.ink;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Text(label, style: BrutalType.label(color.withValues(alpha: 0.7))),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Container(height: 2, color: color.withValues(alpha: 0.25)),
-          ),
-          const SizedBox(width: 10),
-          Text(value, style: BrutalType.number(color, size: 22)),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (constraints.maxWidth - 20) / 2,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BrutalType.label(color.withValues(alpha: 0.7)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(height: 2, color: color.withValues(alpha: 0.25)),
+            ),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (constraints.maxWidth - 20) / 2,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(value, style: BrutalType.number(color, size: 22)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

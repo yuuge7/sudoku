@@ -167,12 +167,12 @@ void main() {
         expect(
           upper.maxRank,
           greaterThan(lower.maxRank),
-          reason: '\${upper.name} must be harder than \${lower.name}',
+          reason: '${upper.name} must be harder than ${lower.name}',
         );
         expect(
           upper.minClues,
           lessThan(lower.minClues),
-          reason: '\${upper.name} must be sparser than \${lower.name}',
+          reason: '${upper.name} must be sparser than ${lower.name}',
         );
       }
       expect(Difficulty.casual.maxRank, Technique.nakedSingle.rank);
@@ -198,7 +198,7 @@ void main() {
         expect(
           technique.rank,
           lessThanOrEqualTo(tier.maxRank),
-          reason: '\${technique.label} rated \${tier.name}, which caps lower',
+          reason: '${technique.label} rated ${tier.name}, which caps lower',
         );
       }
     });

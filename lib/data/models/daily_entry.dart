@@ -1,4 +1,5 @@
 import '../../engine/difficulty.dart';
+import 'json_read.dart';
 
 /// One completed Daily Challenge, keyed by calendar day.
 class DailyEntry {
@@ -25,6 +26,13 @@ class DailyEntry {
     return DateTime(parts[0], parts[1], parts[2]);
   }
 
+  /// Whichever of two runs at the same day is the better one. Days stay
+  /// replayable, and a sloppy replay must not wipe out a flawless mark.
+  DailyEntry bestOf(DailyEntry other) {
+    if (flawless != other.flawless) return flawless ? this : other;
+    return other.seconds < seconds ? other : this;
+  }
+
   Map<String, dynamic> toJson() => {
     'day': dayKey,
     'difficulty': difficulty.id,
@@ -34,11 +42,11 @@ class DailyEntry {
   };
 
   static DailyEntry fromJson(Map<dynamic, dynamic> json) => DailyEntry(
-    dayKey: json['day'] as String? ?? '',
-    difficulty: Difficulty.fromId(json['difficulty'] as String?),
-    seconds: json['seconds'] as int? ?? 0,
-    mistakes: json['mistakes'] as int? ?? 0,
-    hintsUsed: json['hints'] as int? ?? 0,
+    dayKey: readString(json['day']) ?? '',
+    difficulty: Difficulty.fromId(readString(json['difficulty'])),
+    seconds: readCount(json['seconds']),
+    mistakes: readCount(json['mistakes']),
+    hintsUsed: readCount(json['hints']),
   );
 
   static String keyFor(DateTime date) =>

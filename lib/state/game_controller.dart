@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,6 +28,7 @@ class GameUiState {
     this.flash = const {},
     this.canUndo = false,
     this.canRedo = false,
+    this.isRecord = false,
   });
 
   final GameStatus status;
@@ -57,9 +59,16 @@ class GameUiState {
   final bool canUndo;
   final bool canRedo;
 
+  /// Set on a win that beat the previous best time for its difficulty.
+  final bool isRecord;
+
   bool get isActive => status == GameStatus.playing;
-  int get hintsLeft =>
-      snapshot == null ? 0 : snapshot!.difficulty.hints - snapshot!.hintsUsed;
+
+  /// Never negative: a game saved before a tier's allowance was lowered can have
+  /// used more hints than it is now granted.
+  int get hintsLeft => snapshot == null
+      ? 0
+      : max(0, snapshot!.difficulty.hints - snapshot!.hintsUsed);
 
   GameUiState copyWith({
     GameStatus? status,
@@ -75,6 +84,7 @@ class GameUiState {
     Set<int>? flash,
     bool? canUndo,
     bool? canRedo,
+    bool? isRecord,
   }) {
     return GameUiState(
       status: status ?? this.status,
@@ -88,6 +98,7 @@ class GameUiState {
       flash: flash ?? this.flash,
       canUndo: canUndo ?? this.canUndo,
       canRedo: canRedo ?? this.canRedo,
+      isRecord: isRecord ?? this.isRecord,
     );
   }
 }
@@ -107,11 +118,20 @@ class GameController extends Notifier<GameUiState> {
   /// after an await checks this first.
   bool _disposed = false;
 
+  /// Bumped whenever the board changes hands. Generation is asynchronous, so a
+  /// puzzle that arrives after the player left must be dropped, not installed
+  /// over whatever is there now.
+  int _session = 0;
+
+  /// The app went to the background while a puzzle was still being generated.
+  bool _suspendedWhileLoading = false;
+
   @override
   GameUiState build() {
     ref.onDispose(() {
       _disposed = true;
       _stopTimer();
+      _cancelFlash();
     });
     return const GameUiState();
   }
@@ -121,14 +141,18 @@ class GameController extends Notifier<GameUiState> {
   Future<void> startNew(Difficulty difficulty) async {
     _reset();
     state = const GameUiState(status: GameStatus.loading);
+    final session = _session;
     final snapshot = await generateSnapshot(difficulty: difficulty);
+    if (_disposed || session != _session) return;
     _install(snapshot);
   }
 
   Future<void> startDaily(DateTime date) async {
     _reset();
     state = const GameUiState(status: GameStatus.loading);
+    final session = _session;
     final snapshot = await generateDaily(date, DailyEntry.keyFor(date));
+    if (_disposed || session != _session) return;
     _install(snapshot);
   }
 
@@ -152,14 +176,25 @@ class GameController extends Notifier<GameUiState> {
       snapshot: snapshot,
       conflicts: _conflictsOf(snapshot.values),
       wrong: _wrongOf(snapshot),
+      paused: _suspendedWhileLoading,
     );
+    _suspendedWhileLoading = false;
+    // A hand-entered grid can arrive complete. There is no move left to make on
+    // it, so nothing else would ever end the game.
+    if (snapshot.isSolved) {
+      _finish(won: true);
+      return;
+    }
     if (save) _persist();
-    ref.read(hasSavedGameProvider.notifier).state = true;
+    ref.invalidate(savedSnapshotProvider);
     _startTimer();
   }
 
   void _reset() {
+    _session++;
+    _suspendedWhileLoading = false;
     _stopTimer();
+    _cancelFlash();
     _undo.clear();
     _redo.clear();
   }
@@ -182,6 +217,9 @@ class GameController extends Notifier<GameUiState> {
   void _stopTimer() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  void _cancelFlash() {
     _flashTimer?.cancel();
     _flashTimer = null;
   }
@@ -194,6 +232,7 @@ class GameController extends Notifier<GameUiState> {
 
   /// Called when the app goes to the background: freeze the clock and save.
   void suspend() {
+    if (state.status == GameStatus.loading) _suspendedWhileLoading = true;
     if (!state.isActive) return;
     state = state.copyWith(paused: true);
     _persist();
@@ -247,16 +286,20 @@ class GameController extends Notifier<GameUiState> {
       }
     }
 
-    var mistakes = snapshot.mistakes;
-    final isMistake =
-        next != 0 &&
-        next != snapshot.solution[index] &&
-        settings.mistakesEnabled;
-    if (isMistake) mistakes++;
+    // Always counted, even with the limit off: a zen run is not told it is
+    // wrong, but it must not be scored as flawless either.
+    final isWrong = next != 0 && next != snapshot.solution[index];
+    final isMistake = isWrong && settings.mistakesEnabled;
+    final isSilent = isWrong && !settings.mistakesEnabled;
 
     _pushUndo(move);
     _commit(
-      snapshot.copyWith(values: values, notes: notes, mistakes: mistakes),
+      snapshot.copyWith(
+        values: values,
+        notes: notes,
+        mistakes: snapshot.mistakes + (isMistake ? 1 : 0),
+        silentMistakes: snapshot.silentMistakes + (isSilent ? 1 : 0),
+      ),
       lastPlaced: next == 0 ? null : index,
       mistake: isMistake,
     );
@@ -266,6 +309,7 @@ class GameController extends Notifier<GameUiState> {
     final snapshot = state.snapshot;
     final index = snapshot?.selected;
     if (snapshot == null || index == null || !state.isActive) return;
+    if (state.paused) return;
     if (snapshot.isGiven(index) || snapshot.values[index] != 0) return;
 
     final notes = List<int>.of(snapshot.notes);
@@ -288,7 +332,7 @@ class GameController extends Notifier<GameUiState> {
     final snapshot = state.snapshot;
     final index = snapshot?.selected;
     if (snapshot == null || index == null || !state.isActive) return;
-    if (snapshot.isGiven(index)) return;
+    if (snapshot.isGiven(index) || state.paused) return;
     if (snapshot.values[index] == 0 && snapshot.notes[index] == 0) return;
 
     final values = List<int>.of(snapshot.values);
@@ -342,6 +386,7 @@ class GameController extends Notifier<GameUiState> {
   void undo() {
     final snapshot = state.snapshot;
     if (snapshot == null || _undo.isEmpty || !state.isActive) return;
+    if (state.paused) return;
     final move = _undo.removeLast();
     _redo.add(move);
 
@@ -367,6 +412,7 @@ class GameController extends Notifier<GameUiState> {
   void redo() {
     final snapshot = state.snapshot;
     if (snapshot == null || _redo.isEmpty || !state.isActive) return;
+    if (state.paused) return;
     final move = _redo.removeLast();
     _undo.add(move);
 
@@ -401,6 +447,9 @@ class GameController extends Notifier<GameUiState> {
   void requestHint() {
     final snapshot = state.snapshot;
     if (snapshot == null || !state.isActive || state.hintsLeft <= 0) return;
+    // The advice on screen is still the next step; asking again would only
+    // spend a second hint on the same sentence.
+    if (state.paused || state.hint != null) return;
 
     final hint = HintEngine.next(snapshot.values, snapshot.solution);
     if (hint == null) return;
@@ -416,6 +465,7 @@ class GameController extends Notifier<GameUiState> {
   }
 
   void applyHint() {
+    if (state.paused) return;
     final hint = state.hint;
     if (hint == null || hint.digit == null) {
       dismissHint();
@@ -455,17 +505,19 @@ class GameController extends Notifier<GameUiState> {
   /// screen.
   void leave() {
     _persist();
-    _stopTimer();
+    _reset();
+    ref.invalidate(savedSnapshotProvider);
     state = const GameUiState();
   }
 
   /// Throws the game away — used after a win or a loss.
   Future<void> discard() async {
     _reset();
+    final session = _session;
     await ref.read(gameRepositoryProvider).clear();
     if (_disposed) return;
-    ref.read(hasSavedGameProvider.notifier).state = false;
-    state = const GameUiState();
+    ref.invalidate(savedSnapshotProvider);
+    if (session == _session) state = const GameUiState();
   }
 
   // ----------------------------------------------------------------- internals
@@ -533,8 +585,9 @@ class GameController extends Notifier<GameUiState> {
       _finish(won: true);
       return;
     }
-    if (settings.mistakesEnabled &&
-        snapshot.mistakes >= settings.mistakeLimit) {
+    // Only a mistake can lose the game. The limit can be lowered between two
+    // sittings, and the next correct digit must not be the one that ends it.
+    if (mistake && snapshot.mistakes >= settings.mistakeLimit) {
       _finish(won: false);
       return;
     }
@@ -544,50 +597,58 @@ class GameController extends Notifier<GameUiState> {
   Future<void> _finish({required bool won}) async {
     final snapshot = state.snapshot!;
     _stopTimer();
+    // Compared before the result is recorded, while the old best still stands.
+    final best = ref.read(statsProvider)[snapshot.difficulty].bestSeconds;
     state = state.copyWith(
       status: won ? GameStatus.won : GameStatus.lost,
       clearHint: true,
+      isRecord:
+          won &&
+          !snapshot.isCustom &&
+          (best == 0 || snapshot.elapsedSeconds < best),
     );
 
     if (won) ref.read(settingsProvider.notifier).successFeedback();
 
-    await ref.read(gameRepositoryProvider).clear();
-    if (_disposed) return;
-    ref.read(hasSavedGameProvider.notifier).state = false;
+    // Everything is started before the first await. Hive applies a write in
+    // memory at once, so the cleared save and the recorded result cannot be
+    // separated by the app being closed in between.
+    final writes = <Future<void>>[ref.read(gameRepositoryProvider).clear()];
+    ref.invalidate(savedSnapshotProvider);
 
     // Hand-entered grids are the player's own puzzles; they do not belong in
     // the leaderboard.
-    if (snapshot.isCustom) return;
+    if (!snapshot.isCustom) {
+      final result = GameResult(
+        difficulty: snapshot.difficulty,
+        seconds: snapshot.elapsedSeconds,
+        mistakes: snapshot.totalMistakes,
+        hintsUsed: snapshot.hintsUsed,
+        won: won,
+        finishedAt: DateTime.now(),
+        isDaily: snapshot.isDaily,
+      );
+      writes
+        ..add(ref.read(statsProvider.notifier).record(result))
+        ..add(ref.read(activityProvider.notifier).record(result));
 
-    final result = GameResult(
-      difficulty: snapshot.difficulty,
-      seconds: snapshot.elapsedSeconds,
-      mistakes: snapshot.mistakes,
-      hintsUsed: snapshot.hintsUsed,
-      won: won,
-      finishedAt: DateTime.now(),
-      isDaily: snapshot.isDaily,
-    );
-
-    await ref.read(statsProvider.notifier).record(result);
-    if (_disposed) return;
-    await ref.read(activityProvider.notifier).record(result);
-    if (_disposed) return;
-
-    if (_disposed) return;
-    if (won && snapshot.dailyKey != null) {
-      await ref
-          .read(dailyProvider.notifier)
-          .record(
-            DailyEntry(
-              dayKey: snapshot.dailyKey!,
-              difficulty: snapshot.difficulty,
-              seconds: snapshot.elapsedSeconds,
-              mistakes: snapshot.mistakes,
-              hintsUsed: snapshot.hintsUsed,
-            ),
-          );
+      if (won && snapshot.dailyKey != null) {
+        writes.add(
+          ref
+              .read(dailyProvider.notifier)
+              .record(
+                DailyEntry(
+                  dayKey: snapshot.dailyKey!,
+                  difficulty: snapshot.difficulty,
+                  seconds: snapshot.elapsedSeconds,
+                  mistakes: snapshot.totalMistakes,
+                  hintsUsed: snapshot.hintsUsed,
+                ),
+              ),
+        );
+      }
     }
+    await Future.wait(writes);
   }
 
   void _persist() {

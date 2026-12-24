@@ -6,6 +6,7 @@ import '../../engine/units.dart';
 import '../../state/game_controller.dart';
 import '../../theme/brutal_theme.dart';
 import '../../theme/tokens.dart';
+import '../../utils/format.dart';
 
 /// The grid.
 ///
@@ -33,52 +34,56 @@ class BoardView extends StatelessWidget {
     final selectedDigit = selected == null ? 0 : snapshot.values[selected];
     final hintFocus = state.hint?.focus.toSet() ?? const <int>{};
 
-    return AspectRatio(
-      aspectRatio: 1,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final side = constraints.maxWidth;
-          final cell = (side - BrutalTokens.frame * 2) / Units.side;
-          return Container(
-            decoration: BoxDecoration(
-              color: t.surface,
-              border: Border.all(color: t.ink, width: BrutalTokens.frame),
-              boxShadow: t.shadowAt(6),
-            ),
-            child: Stack(
-              children: [
-                Column(
-                  children: [
-                    for (var row = 0; row < Units.side; row++)
-                      Row(
-                        children: [
-                          for (var col = 0; col < Units.side; col++)
-                            _Cell(
-                              size: cell,
-                              index: Units.indexOf(row, col),
-                              snapshot: snapshot,
-                              state: state,
-                              settings: settings,
-                              selected: selected,
-                              selectedDigit: selectedDigit,
-                              hinted: hintFocus,
-                              onTap: onTapCell,
-                            ),
-                        ],
+    // Digits are sized from the cell. Scaling them again with the system font
+    // size would push them out of it.
+    return MediaQuery.withNoTextScaling(
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final side = constraints.maxWidth;
+            final cell = (side - BrutalTokens.frame * 2) / Units.side;
+            return Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                border: Border.all(color: t.ink, width: BrutalTokens.frame),
+                boxShadow: t.shadowAt(6),
+              ),
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      for (var row = 0; row < Units.side; row++)
+                        Row(
+                          children: [
+                            for (var col = 0; col < Units.side; col++)
+                              _Cell(
+                                size: cell,
+                                index: Units.indexOf(row, col),
+                                snapshot: snapshot,
+                                state: state,
+                                settings: settings,
+                                selected: selected,
+                                selectedDigit: selectedDigit,
+                                hinted: hintFocus,
+                                onTap: onTapCell,
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _GridPainter(color: t.ink, cell: cell),
                       ),
-                  ],
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _GridPainter(color: t.ink, cell: cell),
                     ),
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -130,10 +135,10 @@ class _Cell extends StatelessWidget {
 
     // One cell, one fill: the order here is the priority order.
     final Color background;
-    if (isSelected) {
-      background = t.accent;
-    } else if (isWrong || isConflict) {
+    if (isWrong || isConflict) {
       background = t.danger;
+    } else if (isSelected) {
+      background = t.accent;
     } else if (isFlashing) {
       background = t.accent.withValues(alpha: 0.55);
     } else if (isHinted) {
@@ -147,37 +152,82 @@ class _Cell extends StatelessWidget {
     }
 
     final Color foreground;
-    if (isSelected) {
-      // A wrong digit in the selected cell keeps the selection fill but turns
-      // the digit red — otherwise selecting a mistake would hide it.
-      foreground = (isWrong || isConflict) ? t.danger : t.onAccent;
-    } else if (isWrong || isConflict) {
-      foreground = t.paper;
-    } else if (given || isHinted) {
+    if (isWrong || isConflict) {
+      foreground = t.onDanger;
+    } else if (isSelected) {
+      foreground = t.onAccent;
+    } else if (isFlashing) {
+      foreground = t.ink;
+    } else if (isHinted) {
+      foreground = t.onSupport;
+    } else if (given) {
       foreground = t.ink;
     } else {
       foreground = t.info;
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: _spokenLabel(context, isWrong: isWrong, isConflict: isConflict),
+      excludeSemantics: true,
       onTap: () => onTap(index),
-      child: AnimatedContainer(
-        duration: Duration(milliseconds: settings.animations ? 110 : 0),
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        color: background,
-        child: value != 0
-            ? Text(
-                '$value',
-                style: BrutalType.digit(foreground, size: size * 0.52).copyWith(
-                  fontWeight: given ? FontWeight.w800 : FontWeight.w600,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(index),
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: settings.animations ? 110 : 0),
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            // A selected mistake keeps the danger fill and gains a frame. Red
+            // on the accent is close to invisible in some palettes.
+            border: isSelected && (isWrong || isConflict)
+                ? Border.all(color: t.ink, width: BrutalTokens.border)
+                : null,
+          ),
+          child: value != 0
+              ? Text(
+                  '$value',
+                  style: BrutalType.digit(foreground, size: size * 0.52)
+                      .copyWith(
+                        fontWeight: given ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                )
+              : _Notes(
+                  mask: snapshot.notes[index],
+                  size: size,
+                  color: isSelected
+                      ? t.onAccent
+                      : (isHinted ? t.onSupport : t.ink),
                 ),
-              )
-            : _Notes(mask: snapshot.notes[index], size: size, color: t.ink),
+        ),
       ),
     );
+  }
+
+  /// Everything the cell shows, in words: position, digit or pencil marks, and
+  /// whether it is flagged.
+  String _spokenLabel(
+    BuildContext context, {
+    required bool isWrong,
+    required bool isConflict,
+  }) {
+    final l10n = context.l10n;
+    final value = snapshot.values[index];
+    final notes = Units.digitsOf(snapshot.notes[index]);
+    return [
+      Units.nameOf(index),
+      if (value != 0)
+        '$value'
+      else if (notes.isNotEmpty)
+        '${l10n.notes} ${notes.join(' ')}'
+      else
+        l10n.emptyCell,
+      if (isWrong) l10n.hintMistakeTitle else if (isConflict) l10n.cellConflict,
+    ].join(', ');
   }
 }
 
@@ -196,27 +246,27 @@ class _Notes extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.all(size * 0.06),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           for (var row = 0; row < 3; row++)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (var col = 0; col < 3; col++)
-                  SizedBox(
-                    width: size * 0.28,
-                    child: Text(
-                      mask & Units.maskOf(row * 3 + col + 1) != 0
-                          ? '${row * 3 + col + 1}'
-                          : '',
-                      textAlign: TextAlign.center,
-                      style: BrutalType.digit(
-                        color.withValues(alpha: 0.62),
-                        size: size * 0.22,
+            Expanded(
+              child: Row(
+                children: [
+                  for (var col = 0; col < 3; col++)
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          mask & Units.maskOf(row * 3 + col + 1) != 0
+                              ? '${row * 3 + col + 1}'
+                              : '',
+                          style: BrutalType.digit(
+                            color.withValues(alpha: 0.62),
+                            size: size * 0.22,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
         ],
       ),

@@ -1,4 +1,5 @@
 import '../../engine/difficulty.dart';
+import 'json_read.dart';
 
 /// Result of one finished game, win or loss.
 class GameResult {
@@ -23,6 +24,9 @@ class GameResult {
   /// No mistakes, no hints. The bar every achievement is measured against.
   bool get flawless => won && mistakes == 0 && hintsUsed == 0;
 
+  /// Won between midnight and 4 AM.
+  bool get isNightWin => won && finishedAt.hour < 4;
+
   Map<String, dynamic> toJson() => {
     'difficulty': difficulty.id,
     'seconds': seconds,
@@ -34,14 +38,14 @@ class GameResult {
   };
 
   static GameResult fromJson(Map<dynamic, dynamic> json) => GameResult(
-    difficulty: Difficulty.fromId(json['difficulty'] as String?),
-    seconds: json['seconds'] as int? ?? 0,
-    mistakes: json['mistakes'] as int? ?? 0,
-    hintsUsed: json['hints'] as int? ?? 0,
-    won: json['won'] as bool? ?? false,
+    difficulty: Difficulty.fromId(readString(json['difficulty'])),
+    seconds: readCount(json['seconds']),
+    mistakes: readCount(json['mistakes']),
+    hintsUsed: readCount(json['hints']),
+    won: readBool(json['won'], false),
     finishedAt:
-        DateTime.tryParse(json['at'] as String? ?? '') ?? DateTime.now(),
-    isDaily: json['daily'] as bool? ?? false,
+        DateTime.tryParse(readString(json['at']) ?? '') ?? DateTime.now(),
+    isDaily: readBool(json['daily'], false),
   );
 }
 
@@ -55,6 +59,7 @@ class DifficultyStats {
     this.flawless = 0,
     this.currentStreak = 0,
     this.bestStreak = 0,
+    this.nightWins = 0,
   });
 
   final int played;
@@ -69,6 +74,10 @@ class DifficultyStats {
   final int flawless;
   final int currentStreak;
   final int bestStreak;
+
+  /// Wins between midnight and 4 AM. Counted here because the game history is
+  /// capped, so a badge read from it alone would be lost again later.
+  final int nightWins;
 
   double get winRate => played == 0 ? 0 : won / played;
   int get averageSeconds => won == 0 ? 0 : totalSeconds ~/ won;
@@ -87,6 +96,7 @@ class DifficultyStats {
       flawless: flawless + (result.flawless ? 1 : 0),
       currentStreak: nextStreak,
       bestStreak: nextStreak > bestStreak ? nextStreak : bestStreak,
+      nightWins: nightWins + (result.isNightWin ? 1 : 0),
     );
   }
 
@@ -98,18 +108,20 @@ class DifficultyStats {
     'flawless': flawless,
     'streak': currentStreak,
     'bestStreak': bestStreak,
+    'night': nightWins,
   };
 
   static DifficultyStats fromJson(Map<dynamic, dynamic>? json) {
     if (json == null) return const DifficultyStats();
     return DifficultyStats(
-      played: json['played'] as int? ?? 0,
-      won: json['won'] as int? ?? 0,
-      bestSeconds: json['best'] as int? ?? 0,
-      totalSeconds: json['total'] as int? ?? 0,
-      flawless: json['flawless'] as int? ?? 0,
-      currentStreak: json['streak'] as int? ?? 0,
-      bestStreak: json['bestStreak'] as int? ?? 0,
+      played: readCount(json['played']),
+      won: readCount(json['won']),
+      bestSeconds: readCount(json['best']),
+      totalSeconds: readCount(json['total']),
+      flawless: readCount(json['flawless']),
+      currentStreak: readCount(json['streak']),
+      bestStreak: readCount(json['bestStreak']),
+      nightWins: readCount(json['night']),
     );
   }
 }
@@ -133,6 +145,8 @@ class StatsSummary {
   int get totalWon => byDifficulty.values.fold(0, (sum, s) => sum + s.won);
   int get totalFlawless =>
       byDifficulty.values.fold(0, (sum, s) => sum + s.flawless);
+  int get totalNightWins =>
+      byDifficulty.values.fold(0, (sum, s) => sum + s.nightWins);
   int get totalSeconds =>
       byDifficulty.values.fold(0, (sum, s) => sum + s.totalSeconds);
   int get bestStreak => byDifficulty.values.fold(

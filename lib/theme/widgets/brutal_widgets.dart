@@ -49,6 +49,23 @@ class BrutalSurface extends StatelessWidget {
   }
 }
 
+/// Carries the haptics setting down to every pressable, so the theme layer does
+/// not need to know where settings are stored.
+class BrutalHaptics extends InheritedWidget {
+  const BrutalHaptics({super.key, required this.enabled, required super.child});
+
+  final bool enabled;
+
+  /// The tick every button gives, unless the player turned haptics off.
+  static void tick(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<BrutalHaptics>();
+    if (scope?.enabled ?? true) HapticFeedback.selectionClick();
+  }
+
+  @override
+  bool updateShouldNotify(BrutalHaptics old) => old.enabled != enabled;
+}
+
 /// Pressing collapses the shadow and slides the block into it — a physical
 /// click, not a ripple.
 class BrutalPressable extends StatefulWidget {
@@ -66,6 +83,8 @@ class BrutalPressable extends StatefulWidget {
     this.width,
     this.height,
     this.alignment = Alignment.center,
+    this.semanticLabel,
+    this.toggled,
   });
 
   final Widget child;
@@ -80,6 +99,12 @@ class BrutalPressable extends StatefulWidget {
   final double? width;
   final double? height;
   final AlignmentGeometry alignment;
+
+  /// Spoken name for screen readers. Needed when the child is only an icon.
+  final String? semanticLabel;
+
+  /// On/off state for screen readers, when the block is a switch.
+  final bool? toggled;
 
   @override
   State<BrutalPressable> createState() => _BrutalPressableState();
@@ -101,14 +126,14 @@ class _BrutalPressableState extends State<BrutalPressable> {
     final pressed = _down && _live;
     final slide = pressed ? widget.offset : 0.0;
 
-    return GestureDetector(
+    final gesture = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: _live ? (_) => _set(true) : null,
       onTapUp: _live ? (_) => _set(false) : null,
       onTapCancel: _live ? () => _set(false) : null,
       onTap: _live
           ? () {
-              if (widget.haptic) HapticFeedback.selectionClick();
+              if (widget.haptic) BrutalHaptics.tick(context);
               widget.onTap!();
             }
           : null,
@@ -136,6 +161,15 @@ class _BrutalPressableState extends State<BrutalPressable> {
           child: widget.child,
         ),
       ),
+    );
+
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: _live,
+      toggled: widget.toggled,
+      label: widget.semanticLabel,
+      child: gesture,
     );
   }
 }
@@ -166,7 +200,7 @@ class BrutalButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.brutal;
-    final onColor = color == t.accent ? t.onAccent : t.ink;
+    final onColor = t.on(color);
     final content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -259,7 +293,7 @@ class BrutalIconButton extends StatelessWidget {
                     ),
                     child: Text(
                       badge!,
-                      style: BrutalType.digit(t.ink, size: 9),
+                      style: BrutalType.digit(t.onSupport, size: 9),
                     ),
                   ),
                 ),
@@ -306,7 +340,7 @@ class BrutalChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.brutal;
-    final fg = textColor ?? (color == t.accent ? t.onAccent : t.ink);
+    final fg = textColor ?? t.on(color);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: dense ? 6 : 10,
@@ -342,13 +376,18 @@ class BrutalSectionTitle extends StatelessWidget {
     final t = context.brutal;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10, top: 4),
-      child: Row(
-        children: [
-          Text(label, style: BrutalType.label(t.ink, size: 11)),
-          const SizedBox(width: 10),
-          Expanded(child: Container(height: 2, color: t.ink)),
-          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.8),
+              child: Text(label, style: BrutalType.label(t.ink, size: 11)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Container(height: 2, color: t.ink)),
+            if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+          ],
+        ),
       ),
     );
   }
@@ -374,6 +413,7 @@ class BrutalToggle extends StatelessWidget {
     final t = context.brutal;
     return BrutalPressable(
       onTap: () => onChanged(!value),
+      toggled: value,
       offset: 0,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       child: Row(
@@ -442,29 +482,34 @@ class BrutalSegmented<T> extends StatelessWidget {
         children: [
           for (var i = 0; i < values.length; i++)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onChanged(values[i]);
-                },
-                child: Container(
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: values[i] == selected ? t.accent : t.surface,
-                    border: Border(
-                      left: i == 0
-                          ? BorderSide.none
-                          : BorderSide(color: t.ink, width: 2),
+              child: Semantics(
+                container: true,
+                button: true,
+                selected: values[i] == selected,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    BrutalHaptics.tick(context);
+                    onChanged(values[i]);
+                  },
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: values[i] == selected ? t.accent : t.surface,
+                      border: Border(
+                        left: i == 0
+                            ? BorderSide.none
+                            : BorderSide(color: t.ink, width: 2),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: BrutalType.label(
-                      values[i] == selected ? t.onAccent : t.ink,
-                      size: 10,
+                    child: Text(
+                      labels[i],
+                      textAlign: TextAlign.center,
+                      style: BrutalType.label(
+                        values[i] == selected ? t.onAccent : t.ink,
+                        size: 10,
+                      ),
                     ),
                   ),
                 ),
@@ -536,6 +581,7 @@ class BrutalTopBar extends StatelessWidget {
           BrutalPressable(
             onTap: onBack,
             padding: const EdgeInsets.all(10),
+            semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
             child: Icon(Icons.arrow_back, size: 20, color: t.ink),
           ),
           const SizedBox(width: 12),

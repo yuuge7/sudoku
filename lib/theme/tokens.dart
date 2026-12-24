@@ -19,6 +19,8 @@ class BrutalTokens extends ThemeExtension<BrutalTokens> {
     required this.support,
     required this.muted,
     required this.surface,
+    required this.onDanger,
+    required this.onSupport,
   });
 
   /// Page background.
@@ -48,6 +50,19 @@ class BrutalTokens extends ThemeExtension<BrutalTokens> {
   /// Cards sitting on top of [paper].
   final Color surface;
 
+  /// Text drawn on top of [danger] and [support]. Ink will not do: it turns
+  /// light in dark mode while those two colours stay the same.
+  final Color onDanger;
+  final Color onSupport;
+
+  /// The readable text colour for any fill a widget may be given.
+  Color on(Color? fill) {
+    if (fill == accent) return onAccent;
+    if (fill == danger) return onDanger;
+    if (fill == support) return onSupport;
+    return ink;
+  }
+
   static const double border = 3;
   static const double hairline = 1.4;
   static const double boxLine = 3;
@@ -71,6 +86,8 @@ class BrutalTokens extends ThemeExtension<BrutalTokens> {
     Color? support,
     Color? muted,
     Color? surface,
+    Color? onDanger,
+    Color? onSupport,
   }) {
     return BrutalTokens(
       paper: paper ?? this.paper,
@@ -82,6 +99,8 @@ class BrutalTokens extends ThemeExtension<BrutalTokens> {
       support: support ?? this.support,
       muted: muted ?? this.muted,
       surface: surface ?? this.surface,
+      onDanger: onDanger ?? this.onDanger,
+      onSupport: onSupport ?? this.onSupport,
     );
   }
 
@@ -98,6 +117,8 @@ class BrutalTokens extends ThemeExtension<BrutalTokens> {
       support: Color.lerp(support, other.support, t)!,
       muted: Color.lerp(muted, other.muted, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
+      onDanger: Color.lerp(onDanger, other.onDanger, t)!,
+      onSupport: Color.lerp(onSupport, other.onSupport, t)!,
     );
   }
 }
@@ -111,6 +132,7 @@ class BrutalPalette {
     required this.danger,
     required this.info,
     required this.support,
+    Color? darkInfo,
     this.onAccent = const Color(0xFF0A0A0A),
     this.lightPaper = const Color(0xFFF4F1EA),
     this.lightInk = const Color(0xFF0A0A0A),
@@ -118,7 +140,7 @@ class BrutalPalette {
     this.darkPaper = const Color(0xFF12110F),
     this.darkInk = const Color(0xFFF4F1EA),
     this.darkSurface = const Color(0xFF1D1B18),
-  });
+  }) : darkInfo = darkInfo ?? info;
 
   final String id;
   final String label;
@@ -126,6 +148,11 @@ class BrutalPalette {
   final Color onAccent;
   final Color danger;
   final Color info;
+
+  /// [info] is drawn straight on the board, so it has to stand out from two very
+  /// different surfaces. Palettes whose colour only works on one set both.
+  final Color darkInfo;
+
   final Color support;
   final Color lightPaper;
   final Color lightInk;
@@ -143,11 +170,23 @@ class BrutalPalette {
       accent: accent,
       onAccent: onAccent,
       danger: danger,
-      info: info,
+      info: dark ? darkInfo : info,
       support: support,
+      onDanger: _readableOn(danger),
+      onSupport: _readableOn(support),
       muted: ink.withValues(alpha: 0.08),
       surface: dark ? darkSurface : lightSurface,
     );
+  }
+
+  /// Black or white, whichever has the higher WCAG contrast on [fill].
+  static Color _readableOn(Color fill) {
+    const dark = Color(0xFF0A0A0A);
+    const light = Color(0xFFFFFFFF);
+    final l = fill.computeLuminance();
+    final onDark = (l + 0.05) / (dark.computeLuminance() + 0.05);
+    final onLight = 1.05 / (l + 0.05);
+    return onDark >= onLight ? dark : light;
   }
 
   /// Swatches shown on the palette picker.
@@ -163,6 +202,7 @@ class BrutalPalettes {
     accent: Color(0xFFC6F432),
     danger: Color(0xFFFF5C4D),
     info: Color(0xFF2B4CF2),
+    darkInfo: Color(0xFF8FA2FF),
     support: Color(0xFFFFC93C),
   );
 
@@ -172,8 +212,8 @@ class BrutalPalettes {
     accent: Color(0xFFFF48B0),
     danger: Color(0xFFE8443A),
     info: Color(0xFF1B3BE0),
+    darkInfo: Color(0xFF8C9EFF),
     support: Color(0xFF00C2A8),
-    onAccent: Color(0xFFFFF7FB),
   );
 
   static const terminal = BrutalPalette(
@@ -181,7 +221,8 @@ class BrutalPalettes {
     label: 'TERMINAL',
     accent: Color(0xFF33FF77),
     danger: Color(0xFFFF3355),
-    info: Color(0xFF00D8FF),
+    info: Color(0xFF006E85),
+    darkInfo: Color(0xFF00D8FF),
     support: Color(0xFFFFE066),
     lightPaper: Color(0xFFE9EFE7),
     lightInk: Color(0xFF06140B),
@@ -197,6 +238,7 @@ class BrutalPalettes {
     accent: Color(0xFFE0E0E0),
     danger: Color(0xFFD62828),
     info: Color(0xFF333333),
+    darkInfo: Color(0xFFA8A8A8),
     support: Color(0xFF9E9E9E),
     lightPaper: Color(0xFFEDEAE3),
     lightSurface: Color(0xFFFBFAF7),
@@ -207,7 +249,8 @@ class BrutalPalettes {
     label: 'BLUEPRINT',
     accent: Color(0xFF6FE3FF),
     danger: Color(0xFFFF8A5B),
-    info: Color(0xFFFFFFFF),
+    info: Color(0xFF1F5FD0),
+    darkInfo: Color(0xFFFFFFFF),
     support: Color(0xFFB8C6FF),
     lightPaper: Color(0xFFE6ECF7),
     lightInk: Color(0xFF0B2A5B),

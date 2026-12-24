@@ -1,4 +1,5 @@
 import '../../engine/difficulty.dart';
+import 'json_read.dart';
 import 'stats.dart';
 
 /// One calendar day's play, kept forever.
@@ -105,18 +106,18 @@ class DayActivity {
   };
 
   static DayActivity fromJson(Map<dynamic, dynamic> json) => DayActivity(
-    dayKey: json['day'] as String? ?? '',
-    games: json['games'] as int? ?? 0,
-    wins: json['wins'] as int? ?? 0,
-    seconds: json['seconds'] as int? ?? 0,
-    bestSeconds: json['best'] as int? ?? 0,
-    flawless: json['flawless'] as int? ?? 0,
-    hintsUsed: json['hints'] as int? ?? 0,
-    mistakes: json['mistakes'] as int? ?? 0,
-    dailyDone: json['daily'] as bool? ?? false,
+    dayKey: readString(json['day']) ?? '',
+    games: readCount(json['games']),
+    wins: readCount(json['wins']),
+    seconds: readCount(json['seconds']),
+    bestSeconds: readCount(json['best']),
+    flawless: readCount(json['flawless']),
+    hintsUsed: readCount(json['hints']),
+    mistakes: readCount(json['mistakes']),
+    dailyDone: readBool(json['daily'], false),
     winsByDifficulty: {
-      for (final entry in (json['byDifficulty'] as Map? ?? const {}).entries)
-        '${entry.key}': entry.value as int? ?? 0,
+      for (final entry in (readMap(json['byDifficulty']) ?? const {}).entries)
+        '${entry.key}': readCount(entry.value),
     },
   );
 
@@ -124,6 +125,21 @@ class DayActivity {
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
+
+  /// The same calendar day in earlier years, newest first, skipping days with
+  /// nothing on them.
+  static List<DayActivity> onThisDay(
+    Iterable<DayActivity> days,
+    DateTime date,
+  ) {
+    return days.where((day) {
+      if (day.isEmpty) return false;
+      final parsed = parseKey(day.dayKey);
+      return parsed.month == date.month &&
+          parsed.day == date.day &&
+          parsed.year < date.year;
+    }).toList()..sort((a, b) => b.dayKey.compareTo(a.dayKey));
+  }
 
   static DateTime parseKey(String key) {
     final parts = key.split('-').map(int.parse).toList();

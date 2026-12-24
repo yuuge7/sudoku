@@ -35,7 +35,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   void initState() {
     super.initState();
-    final now = widget.initialDate ?? DateTime.now();
+    final DateTime now = widget.initialDate ?? ref.read(todayProvider);
     _selected = DateTime(now.year, now.month, now.day);
     _year = _selected.year;
     // Land on the current part of the year rather than the 1st of January.
@@ -56,22 +56,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   /// Column index of a date inside its year's grid. Weeks start on Monday.
-  int _weekIndex(DateTime date) {
-    final firstOfYear = DateTime(date.year);
+  ///
+  /// Counted in UTC, where every day has 24 hours. In local time the whole
+  /// summer is an hour short and `inDays` rounds it down to the day before.
+  static int _weekIndex(DateTime date) {
+    final firstOfYear = DateTime.utc(date.year);
     final leading = firstOfYear.weekday - 1;
-    final dayOfYear = date.difference(firstOfYear).inDays;
-    return (dayOfYear + leading) ~/ 7;
+    final day = DateTime.utc(date.year, date.month, date.day);
+    return (day.difference(firstOfYear).inDays + leading) ~/ 7;
   }
 
   void _shiftYear(int delta) {
     final next = _year + delta;
-    if (next > DateTime.now().year) return;
+    final today = ref.read(todayProvider);
+    if (next > today.year) return;
     setState(() {
       _year = next;
       // Keep the same month and day when jumping years, clamped for February.
       final day = _selected.day;
       final lastDay = DateTime(next, _selected.month + 1, 0).day;
-      _selected = DateTime(next, _selected.month, day.clamp(1, lastDay));
+      final moved = DateTime(next, _selected.month, day.clamp(1, lastDay));
+      _selected = moved.isAfter(today) ? today : moved;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToSelected());
   }
@@ -81,7 +86,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final t = context.brutal;
     final l10n = context.l10n;
     final activity = ref.watch(activityProvider);
-    final today = DateTime.now();
+    final today = ref.watch(todayProvider);
 
     final yearDays = activity.entries
         .where((e) => e.key.startsWith('$_year-'))
@@ -94,7 +99,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final selectedKey = DayActivity.keyFor(_selected);
     final selectedDay =
         activity[selectedKey] ?? DayActivity(dayKey: selectedKey);
-    final earlierYears = _onThisDay(activity, _selected);
+    final earlierYears = DayActivity.onThisDay(activity.values, _selected);
 
     return Scaffold(
       body: SafeArea(
@@ -111,6 +116,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               children: [
                 BrutalPressable(
                   onTap: () => _shiftYear(-1),
+                  semanticLabel: MaterialLocalizations.of(context)
+                      .previousPageTooltip,
                   padding: const EdgeInsets.all(8),
                   offset: 3,
                   child: Icon(Icons.chevron_left, size: 20, color: t.ink),
@@ -124,6 +131,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ),
                 BrutalPressable(
                   onTap: () => _shiftYear(1),
+                  semanticLabel: MaterialLocalizations.of(context)
+                      .nextPageTooltip,
                   enabled: _year < today.year,
                   padding: const EdgeInsets.all(8),
                   offset: 3,
@@ -226,20 +235,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final label = '${monthName(context, date.month)} ${date.day}, ${date.year}';
     return isToday ? '${context.l10n.today} · $label' : label;
   }
-
-  List<DayActivity> _onThisDay(
-    Map<String, DayActivity> activity,
-    DateTime date,
-  ) {
-    final out = activity.values.where((day) {
-      if (day.dayKey.isEmpty || day.isEmpty) return false;
-      final parsed = DayActivity.parseKey(day.dayKey);
-      return parsed.month == date.month &&
-          parsed.day == date.day &&
-          parsed.year != date.year;
-    }).toList()..sort((a, b) => b.dayKey.compareTo(a.dayKey));
-    return out;
-  }
 }
 
 class _Heatmap extends StatelessWidget {
@@ -266,9 +261,9 @@ class _Heatmap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.brutal;
-    final firstOfYear = DateTime(year);
+    final firstOfYear = DateTime.utc(year);
     final leading = firstOfYear.weekday - 1;
-    final daysInYear = DateTime(year + 1).difference(firstOfYear).inDays;
+    final daysInYear = DateTime.utc(year + 1).difference(firstOfYear).inDays;
     final weeks = ((daysInYear + leading) / 7).ceil();
     final initials = weekdayInitials(context);
 
@@ -313,7 +308,11 @@ class _Heatmap extends StatelessWidget {
                       children: [
                         for (var month = 1; month <= 12; month++)
                           Positioned(
-                            left: _weekOf(DateTime(year, month)) * (cell + gap),
+                            left:
+                                _HistoryScreenState._weekIndex(
+                                  DateTime(year, month),
+                                ) *
+                                (cell + gap),
                             child: Text(
                               monthName(context, month).substring(0, 3),
                               style: BrutalType.label(
@@ -353,12 +352,6 @@ class _Heatmap extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  int _weekOf(DateTime date) {
-    final firstOfYear = DateTime(date.year);
-    final leading = firstOfYear.weekday - 1;
-    return (date.difference(firstOfYear).inDays + leading) ~/ 7;
   }
 
   DateTime? _dateAt(int week, int weekday, int leading) {
@@ -487,7 +480,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.brutal;
-    final onColor = color == t.accent ? t.onAccent : t.ink;
+    final onColor = t.on(color);
     return BrutalSurface(
       color: color,
       offset: 3,
@@ -672,7 +665,9 @@ class _EarlierYearRow extends StatelessWidget {
                   day.bestSeconds > 0
                       ? '${context.l10n.bestTime} '
                             '${formatDurationShort(day.bestSeconds)}'
-                      : context.l10n.nothingPlayed,
+                      : (day.games > 0
+                            ? context.l10n.lost
+                            : context.l10n.dailyDoneTag),
                   style: BrutalType.body(
                     t.ink.withValues(alpha: 0.65),
                     size: 12,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -89,7 +91,10 @@ class DailyController extends Notifier<Map<String, DailyEntry>> {
 
   bool isSolved(DateTime date) => state.containsKey(DailyEntry.keyFor(date));
 
-  int get streak => ref.read(dailyRepositoryProvider).streak(DateTime.now());
+  int get streak =>
+      ref.read(dailyRepositoryProvider).streak(ref.read(todayProvider));
+
+  int get bestStreak => ref.read(dailyRepositoryProvider).bestStreak();
 
   Future<void> reset() async {
     await ref.read(dailyRepositoryProvider).reset();
@@ -127,14 +132,45 @@ final activityProvider =
       ActivityController.new,
     );
 
-/// Whether a game is waiting to be resumed. Refreshed whenever the game
-/// controller saves or clears.
-final hasSavedGameProvider = StateProvider<bool>(
-  (ref) => ref.read(gameRepositoryProvider).hasSaved,
+/// The saved board itself, for the Continue card. The game controller
+/// invalidates this whenever it hands the board back to storage or clears it.
+final savedSnapshotProvider = Provider<GameSnapshot?>(
+  (ref) => ref.read(gameRepositoryProvider).load(),
 );
 
-/// The saved board itself, re-read whenever [hasSavedGameProvider] flips.
-final savedSnapshotProvider = Provider<GameSnapshot?>((ref) {
-  ref.watch(hasSavedGameProvider);
-  return ref.read(gameRepositoryProvider).load();
-});
+/// The wall clock, replaceable in tests.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Today's date, at midnight. Screens watch this instead of reading the clock,
+/// so one that is open when the day changes moves on with it.
+class TodayController extends Notifier<DateTime> {
+  Timer? _midnight;
+
+  @override
+  DateTime build() {
+    ref.onDispose(() => _midnight?.cancel());
+    return _readAndArm();
+  }
+
+  /// Timers do not run while the device sleeps, so resuming calls this too.
+  void refresh() {
+    final today = _readAndArm();
+    if (today != state) state = today;
+  }
+
+  DateTime _readAndArm() {
+    final now = ref.read(clockProvider)();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight?.cancel();
+    // A second late rather than a moment early.
+    _midnight = Timer(
+      tomorrow.difference(now) + const Duration(seconds: 1),
+      refresh,
+    );
+    return DateTime(now.year, now.month, now.day);
+  }
+}
+
+final todayProvider = NotifierProvider<TodayController, DateTime>(
+  TodayController.new,
+);

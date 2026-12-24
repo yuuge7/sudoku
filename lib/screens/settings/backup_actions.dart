@@ -97,7 +97,7 @@ class BackupActions {
     final confirmed = await showBrutalDialog<bool>(
       context: context,
       title: l10n.importTitle,
-      body: l10n.importBody('${report.days}', '${report.games}'),
+      body: l10n.importBody(report.days, report.games),
       actions: [
         BrutalButton(
           label: l10n.confirm,
@@ -112,24 +112,32 @@ class BackupActions {
         ),
       ],
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
 
-    await service.import(source);
-    reloadEverything(ref);
+    // The container outlives this screen. Leaving Settings during the import
+    // must not keep the old state alive, or the next settings change would
+    // write it straight over the restored data.
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      await service.import(source);
+    } catch (_) {
+      if (context.mounted) _toast(context, l10n.importUnreadable, error: true);
+      return;
+    } finally {
+      reloadEverything(container);
+    }
     if (!context.mounted) return;
     _toast(context, l10n.importDone);
   }
 
   /// Every controller re-reads from storage. Called after an import swaps the
   /// contents of all the boxes underneath them.
-  static void reloadEverything(WidgetRef ref) {
+  static void reloadEverything(ProviderContainer ref) {
     ref.read(settingsProvider.notifier).refresh();
     ref.read(statsProvider.notifier).refresh();
     ref.read(dailyProvider.notifier).refresh();
     ref.read(activityProvider.notifier).refresh();
-    ref.read(hasSavedGameProvider.notifier).state = ref
-        .read(gameRepositoryProvider)
-        .hasSaved;
+    ref.invalidate(savedSnapshotProvider);
   }
 
   static void _toast(
@@ -148,7 +156,10 @@ class BackupActions {
             borderRadius: BorderRadius.all(Radius.circular(2)),
           ),
           duration: const Duration(seconds: 4),
-          content: Text(message, style: BrutalType.label(t.paper, size: 10)),
+          content: Text(
+            message,
+            style: BrutalType.label(error ? t.onDanger : t.paper, size: 10),
+          ),
         ),
       );
   }

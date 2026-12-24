@@ -26,6 +26,7 @@
   "erase": "ERASE",
   "hint": "HINT",
   "pause": "PAUSED",
+  "pauseAction": "PAUSE",
   "resume": "RESUME",
   "restart": "RESTART",
   "quit": "QUIT",
@@ -69,10 +70,10 @@
   "todayDone": "TODAY IS DONE",
   "todayPending": "TODAY IS WAITING",
   "playToday": "PLAY TODAY",
-  "daysSolved": "{count} DAYS SOLVED",
+  "daysSolved": "{count, plural, =1{1 DAY SOLVED} other{{count} DAYS SOLVED}}",
   "@daysSolved": {
     "placeholders": {
-      "count": {}
+      "count": {"type": "int"}
     }
   },
   "appearance": "APPEARANCE",
@@ -160,19 +161,20 @@
   "resetStats": "RESET STATISTICS",
   "resetStatsBody": "Every record, streak and daily mark is erased. This cannot be undone.",
   "danger": "DANGER ZONE",
-  "shareResult": "Sudoku · {difficulty} solved in {time} with {mistakes} mistakes and {hints} hints.",
+  "shareResult": "Sudoku · {difficulty} solved in {time} with {mistakes, plural, =1{1 mistake} other{{mistakes} mistakes}} and {hints, plural, =1{1 hint} other{{hints} hints}}.",
   "@shareResult": {
     "placeholders": {
       "difficulty": {},
       "time": {},
-      "mistakes": {},
-      "hints": {}
+      "mistakes": {"type": "int"},
+      "hints": {"type": "int"}
     }
   },
   "flawlessTag": "FLAWLESS",
   "dailyTag": "DAILY",
   "progressLabel": "FILLED",
   "emptyCell": "EMPTY",
+  "cellConflict": "CONFLICT",
   "tapToStart": "PICK A DIFFICULTY",
   "history": "HISTORY",
   "lost": "LOST",
@@ -219,11 +221,11 @@
   "exportCancelled": "EXPORT CANCELLED",
   "exportFailed": "COULD NOT SAVE THAT FILE",
   "importTitle": "REPLACE EVERYTHING?",
-  "importBody": "{days} days of history and {games} games from the backup will replace what is on this device. This cannot be undone.",
+  "importBody": "{days, plural, =1{1 day} other{{days} days}} of history and {games, plural, =1{1 game} other{{games} games}} from the backup will replace what is on this device. This cannot be undone.",
   "@importBody": {
     "placeholders": {
-      "days": {},
-      "games": {}
+      "days": {"type": "int"},
+      "games": {"type": "int"}
     }
   },
   "importDone": "BACKUP RESTORED",

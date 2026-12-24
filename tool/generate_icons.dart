@@ -1,5 +1,5 @@
 // Throwaway generator for the launcher icon. Run with:
-//   flutter test test/_icon_gen.dart
+//   flutter test tool/generate_icons.dart
 // It paints the mark with dart:ui and writes the mipmap PNGs, so the repo
 // carries no design-tool dependency and the icon can be regenerated from code.
 import 'dart:io';

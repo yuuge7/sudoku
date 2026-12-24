@@ -19,7 +19,7 @@ class StatsScreen extends ConsumerWidget {
     final t = context.brutal;
     final l10n = context.l10n;
     final stats = ref.watch(statsProvider);
-    final streak = ref.read(dailyProvider.notifier).streak;
+    final daily = ref.read(dailyProvider.notifier);
 
     return Scaffold(
       body: SafeArea(
@@ -39,6 +39,7 @@ class StatsScreen extends ConsumerWidget {
                   ),
                   padding: const EdgeInsets.all(10),
                   offset: 3,
+                  semanticLabel: l10n.history,
                   child: Icon(
                     Icons.calendar_view_month,
                     size: 20,
@@ -89,7 +90,7 @@ class StatsScreen extends ConsumerWidget {
                     Expanded(
                       child: _BigStat(
                         label: l10n.dailyStreak,
-                        value: '$streak',
+                        value: '${daily.streak}',
                       ),
                     ),
                   ],
@@ -111,7 +112,7 @@ class StatsScreen extends ConsumerWidget {
               const SizedBox(height: 26),
               BrutalSectionTitle(l10n.achievements),
               _AchievementGrid(
-                achievements: computeAchievements(stats, streak),
+                achievements: computeAchievements(stats, daily.bestStreak),
               ),
             ],
           ),
@@ -131,7 +132,7 @@ class _BigStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.brutal;
-    final onColor = color == t.accent ? t.onAccent : t.ink;
+    final onColor = t.on(color);
     return BrutalSurface(
       color: color,
       padding: const EdgeInsets.all(16),

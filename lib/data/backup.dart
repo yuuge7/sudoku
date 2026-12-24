@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'hive_boxes.dart';
+import 'models/json_read.dart';
 
 /// Result of reading a backup file.
 enum BackupStatus { ok, notJson, wrongApp, tooNew, empty }
@@ -90,10 +91,11 @@ class BackupService {
     var games = 0;
     if (activity is Map) {
       for (final value in activity.values) {
-        if (value is Map) games += value['games'] as int? ?? 0;
+        if (value is Map) games += readCount(value['games']);
       }
     }
-    if (days == 0 && (boxes[HiveBoxes.stats] as Map?)?.isEmpty != false) {
+    final stats = readMap(boxes[HiveBoxes.stats]) ?? const {};
+    if (days == 0 && stats.isEmpty) {
       return BackupReport(BackupStatus.empty, days: days, games: games);
     }
     return BackupReport(BackupStatus.ok, days: days, games: games);
@@ -113,15 +115,26 @@ class BackupService {
 
     for (final name in _boxes) {
       final box = HiveBoxes.box(name);
-      final incoming = boxes[name];
-      await box.clear();
-      if (incoming is! Map) continue;
-      for (final entry in incoming.entries) {
-        await box.put('${entry.key}', entry.value);
-      }
+      final incoming = {
+        for (final entry in (readMap(boxes[name]) ?? const {}).entries)
+          if (_isSafeKey('${entry.key}')) '${entry.key}': entry.value,
+      };
+      // Write first, then drop what the file does not have: being killed half
+      // way through never leaves a box empty.
+      await box.putAll(incoming);
+      await box.deleteAll([
+        for (final key in box.keys)
+          if (!incoming.containsKey(key)) key,
+      ]);
     }
     return report;
   }
+
+  /// Every key the app writes is short plain ASCII. Hive stores a key's length
+  /// in one byte, so a long one would corrupt the box it is written to.
+  static bool _isSafeKey(String key) => _safeKey.hasMatch(key);
+
+  static final RegExp _safeKey = RegExp(r'^[\x20-\x7E]{1,64}$');
 
   /// Hive hands back `Map<dynamic, dynamic>`, which `jsonEncode` refuses.
   static dynamic _sanitize(dynamic value) {
